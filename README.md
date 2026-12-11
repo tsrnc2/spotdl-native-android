@@ -46,3 +46,13 @@ Current spotDL Native release:
 ```text
 APK Releases/release/spotdl-native-app-release.apk
 ```
+
+
+## Offline download lifecycle smoke
+
+Run `python3 tools/smoke-download-lifecycle.py` with Python 3 and JDK 17.
+The smoke uses fake providers and temporary files. It exercises the real Python
+runner for fixture downloads and the activity permission-request method with
+stub Android APIs. Cancellation checkpoints and resume run in the test fixture.
+The device service lifecycle and Android permission dialogs have separate
+validation requirements.
