@@ -3,10 +3,14 @@ plugins {
     id "com.chaquo.python"
 }
 
-def releaseSigningFile = file(System.getenv("SPOTDL_NATIVE_KEYSTORE_PROPERTIES") ?: "${System.getProperty('user.home')}/.android/spotdl-native/release.properties")
+def unsignedBuild = providers.gradleProperty("spotdlUnsignedBuild").map { it.toBoolean() }.getOrElse(false)
+def hostPython = providers.gradleProperty("spotdlBuildPython").orElse(providers.environmentVariable("SPOTDL_BUILD_PYTHON"))
 def releaseSigning = new java.util.Properties()
-if (releaseSigningFile.exists()) {
-    releaseSigningFile.withInputStream { releaseSigning.load(it) }
+if (!unsignedBuild) {
+    def releaseSigningFile = file(System.getenv("SPOTDL_NATIVE_KEYSTORE_PROPERTIES") ?: "${System.getProperty('user.home')}/.android/spotdl-native/release.properties")
+    if (releaseSigningFile.exists()) {
+        releaseSigningFile.withInputStream { releaseSigning.load(it) }
+    }
 }
 def hasReleaseSigning = releaseSigning.containsKey("storeFile")
 
@@ -75,7 +79,11 @@ android {
 chaquopy {
     defaultConfig {
         version "3.14"
-        buildPython "/root/.local/share/pipx/shared/bin/python3.14"
+        if (hostPython.isPresent()) {
+            buildPython hostPython.get()
+        } else {
+            buildPython "python3.14"
+        }
         pip {
             options "--no-deps"
             install "yt-dlp==2026.6.9"

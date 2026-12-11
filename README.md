@@ -13,20 +13,25 @@ Native Android wrapper for spotDL using Chaquopy, embedded Python packages, and 
 
 ## Build
 
-This project is configured for an Android/Termux-oriented build environment.
+Use JDK 17, Android SDK platform 36 and build-tools 36.0.0, and a host
+Python 3.14 interpreter. Configure the Android SDK with `ANDROID_HOME`
+or the normal local Gradle SDK configuration. The checked-in Gradle
+wrapper verifies its versioned distribution.
 
 ```bash
-./gradlew assembleDebug
-./gradlew assembleRelease
+tools/build-android.sh debug
+tools/build-android.sh release
 ```
 
-The release APK is produced at:
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The release
+preparation command produces `app/build/outputs/apk/release/app-release-unsigned.apk`
+without loading release signing settings. For a deliberate signed build,
+the existing `./gradlew :app:assembleRelease` path supports
+`SPOTDL_NATIVE_KEYSTORE_PROPERTIES` or `~/.android/spotdl-native/release.properties`.
+Keep release signing settings outside the checkout.
 
-```text
-app/build/outputs/apk/release/app-release.apk
-```
-
-Release signing is loaded from `SPOTDL_NATIVE_KEYSTORE_PROPERTIES` or `~/.android/spotdl-native/release.properties` when available.
+Set `SPOTDL_BUILD_PYTHON` if `python3.14` is unavailable on `PATH`.
+Termux hosts can set `SPOTDL_AAPT2` to a host-compatible `aapt2` executable.
 
 ## APK Archive
 
