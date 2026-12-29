@@ -211,10 +211,11 @@ public class SpotdlService extends Service {
             }
 
             JSONArray files = result.optJSONArray("files");
+            boolean success = result.optBoolean("ok");
             int fileCount = files == null ? 0 : files.length();
             int published = 0;
             String publishLog = "";
-            if (publish && files != null && fileCount > 0) {
+            if (success && publish && files != null && fileCount > 0) {
                 StatusStore.write(this, "Publishing", "Copying downloaded tracks into Android Music.", result.optString("log_tail"), fileCount, 0);
                 updateNotification("spotDL Native", "Publishing " + fileCount + " downloaded file(s)", true);
                 try {
@@ -224,8 +225,8 @@ public class SpotdlService extends Service {
                 }
             }
 
-            String state = result.optBoolean("ok") ? "Done" : "Failed";
-            String detail = result.optBoolean("ok")
+            String state = success ? "Done" : "Failed";
+            String detail = success
                     ? "Downloaded " + fileCount + " file(s); published " + published + "."
                     : "spotDL exited with code " + result.optInt("returncode", 1) + ".";
             if (!publishLog.isEmpty()) {

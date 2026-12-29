@@ -27,20 +27,21 @@ final class MediaPublisher {
     }
 
     static int publish(Context context, JSONArray files, File outputRoot) throws Exception {
+        String root = outputRoot.getCanonicalPath();
         int count = 0;
         for (int i = 0; i < files.length(); i++) {
-            File source = new File(files.getString(i));
-            if (!source.isFile()) {
+            File source = new File(files.getString(i)).getCanonicalFile();
+            String relative = relativePath(source.getPath(), root);
+            if (relative == null || !source.isFile()) {
                 continue;
             }
-            publishOne(context, source, outputRoot);
+            publishOne(context, source, relative);
             count++;
         }
         return count;
     }
 
-    private static void publishOne(Context context, File source, File outputRoot) throws IOException {
-        String relative = relativePath(source, outputRoot);
+    private static void publishOne(Context context, File source, String relative) throws IOException {
         String parent = parentPath(relative);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             publishWithMediaStore(context, source, parent);
@@ -91,13 +92,12 @@ final class MediaPublisher {
         MediaScannerConnection.scanFile(context, new String[]{target.getAbsolutePath()}, null, null);
     }
 
-    private static String relativePath(File source, File outputRoot) throws IOException {
-        String root = outputRoot.getCanonicalPath();
-        String path = source.getCanonicalPath();
-        if (path.startsWith(root + File.separator)) {
-            return path.substring(root.length() + 1);
+    private static String relativePath(String path, String root) {
+        String prefix = root.endsWith(File.separator) ? root : root + File.separator;
+        if (path.startsWith(prefix) && path.length() > prefix.length()) {
+            return path.substring(prefix.length());
         }
-        return source.getName();
+        return null;
     }
 
     private static String parentPath(String relative) {

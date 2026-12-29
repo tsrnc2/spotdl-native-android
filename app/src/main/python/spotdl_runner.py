@@ -10,7 +10,6 @@ import traceback
 from pathlib import Path
 
 
-MEDIA_EXTENSIONS = {".mp3", ".m4a", ".opus", ".ogg", ".flac", ".wav"}
 
 
 def _prepare_env(files_dir: str) -> Path:
@@ -75,14 +74,19 @@ def _tail(path: Path, lines: int = 120) -> str:
     return "\n".join(data[-lines:])
 
 
-def _scan_media(output_dir: Path) -> list[str]:
-    if not output_dir.exists():
-        return []
-    files: list[str] = []
-    for path in sorted(output_dir.rglob("*")):
-        if path.is_file() and path.suffix.lower() in MEDIA_EXTENSIONS:
-            files.append(str(path))
-    return files
+def _job_result_files(results, output_dir: Path) -> list[str]:
+    root = output_dir.resolve()
+    accepted: dict[Path, None] = {}
+    for _song, path in results:
+        if path is None:
+            continue
+        try:
+            resolved = Path(path).resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if resolved.is_relative_to(root) and resolved.is_file():
+            accepted[resolved] = None
+    return [str(path) for path in accepted]
 
 
 def health(files_dir: str, ffmpeg_path: str = "") -> str:
@@ -257,7 +261,7 @@ def download(items_json: str, files_dir: str, output_dir: str, output_format: st
                 finally:
                     downloader.progress_handler.close()
 
-                selected_files = [str(path) for _song, path in results if path is not None and Path(path).is_file()]
+                selected_files = _job_result_files(results, output_root)
                 print(f"downloaded={len(selected_files)}")
     except Exception:  # pragma: no cover - reported to Android UI
         returncode = 1
@@ -265,7 +269,6 @@ def download(items_json: str, files_dir: str, output_dir: str, output_format: st
         with log_path.open("a", encoding="utf-8", errors="replace") as log_file:
             log_file.write("\n" + error)
 
-    files = selected_files or _scan_media(output_root)
     payload = {
         "ok": returncode == 0,
         "returncode": returncode,
@@ -273,7 +276,7 @@ def download(items_json: str, files_dir: str, output_dir: str, output_format: st
         "log_path": str(log_path),
         "log_tail": _tail(log_path),
         "output_dir": str(output_root),
-        "files": files,
+        "files": selected_files,
         "ffmpeg_path": ffmpeg,
     }
     return json.dumps(payload)
