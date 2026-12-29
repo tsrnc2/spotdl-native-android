@@ -1,0 +1,96 @@
+api=29 release=10 abi=x86_64 build=Android/sdk_phone_x86_64/generic_x86_64:10/QSR1.210820.001/7663313:userdebug/test-keys
+== native 1-aac-44100-stereo.m4a: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/1-aac-44100-stereo.m4a, /data/user/0/com.local.decodespike/files/1-aac-44100-stereo.m4a.native.wav]
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/mp4a-latm), durationUs: int64(12323219), max-bitrate: int32(128160), bitrate: int32(128160), track-id: int32(1), language: string(und), channel-count: int32(2), sample-rate: int32(44100), encoder-delay: int32(1024), encoder-padding: int32(0), aac-profile: int32(2), max-input-size: int32(447), csd-0: data, profile: int32(2)}
+output mime: string(audio/raw), channel-count: int32(2), sample-rate: int32(44100), pcm-encoding: int32(2)}
+OK rate=44100 channels=2 frames=542720
+exit=0
+== pool 1-aac-44100-stereo.m4a: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/1-aac-44100-stereo.m4a, /data/user/0/com.local.decodespike/files/1-aac-44100-stereo.m4a.pool.wav, pool]
+pool via libbinder_ndk
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/mp4a-latm), durationUs: int64(12323219), max-bitrate: int32(128160), bitrate: int32(128160), track-id: int32(1), language: string(und), channel-count: int32(2), sample-rate: int32(44100), encoder-delay: int32(1024), encoder-padding: int32(0), aac-profile: int32(2), max-input-size: int32(447), csd-0: data, profile: int32(2)}
+output mime: string(audio/raw), channel-count: int32(2), sample-rate: int32(44100), pcm-encoding: int32(2)}
+OK rate=44100 channels=2 frames=542720
+exit=0
+== java 1-aac-44100-stereo.m4a
+OK rate=44100 channels=2 frames=542720
+== native 2-aac-48000-stereo-fragmented.m4a: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/2-aac-48000-stereo-fragmented.m4a, /data/user/0/com.local.decodespike/files/2-aac-48000-stereo-fragmented.m4a.native.wav]
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/mp4a-latm), durationUs: int64(2005333), max-bitrate: int32(128000), bitrate: int32(128000), track-id: int32(1), language: string(und), channel-count: int32(2), sample-rate: int32(48000), aac-profile: int32(2), max-input-size: int32(144179), csd-0: data, profile: int32(2)}
+output mime: string(audio/raw), channel-count: int32(2), sample-rate: int32(48000), pcm-encoding: int32(2)}
+OK rate=48000 channels=2 frames=515072
+exit=0
+== pool 2-aac-48000-stereo-fragmented.m4a: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/2-aac-48000-stereo-fragmented.m4a, /data/user/0/com.local.decodespike/files/2-aac-48000-stereo-fragmented.m4a.pool.wav, pool]
+pool via libbinder_ndk
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/mp4a-latm), durationUs: int64(2005333), max-bitrate: int32(128000), bitrate: int32(128000), track-id: int32(1), language: string(und), channel-count: int32(2), sample-rate: int32(48000), aac-profile: int32(2), max-input-size: int32(144179), csd-0: data, profile: int32(2)}
+output mime: string(audio/raw), channel-count: int32(2), sample-rate: int32(48000), pcm-encoding: int32(2)}
+OK rate=48000 channels=2 frames=515072
+exit=0
+== java 2-aac-48000-stereo-fragmented.m4a
+OK rate=48000 channels=2 frames=515072
+== native 3-aac-22050-mono.m4a: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/3-aac-22050-mono.m4a, /data/user/0/com.local.decodespike/files/3-aac-22050-mono.m4a.native.wav]
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/mp4a-latm), durationUs: int64(8146439), max-bitrate: int32(48226), bitrate: int32(48226), track-id: int32(1), language: string(und), channel-count: int32(1), sample-rate: int32(22050), encoder-delay: int32(1024), encoder-padding: int32(0), aac-profile: int32(2), max-input-size: int32(410), csd-0: data, profile: int32(2)}
+output mime: string(audio/raw), channel-count: int32(1), sample-rate: int32(22050), pcm-encoding: int32(2)}
+OK rate=22050 channels=1 frames=179200
+exit=0
+== pool 3-aac-22050-mono.m4a: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/3-aac-22050-mono.m4a, /data/user/0/com.local.decodespike/files/3-aac-22050-mono.m4a.pool.wav, pool]
+pool via libbinder_ndk
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/mp4a-latm), durationUs: int64(8146439), max-bitrate: int32(48226), bitrate: int32(48226), track-id: int32(1), language: string(und), channel-count: int32(1), sample-rate: int32(22050), encoder-delay: int32(1024), encoder-padding: int32(0), aac-profile: int32(2), max-input-size: int32(410), csd-0: data, profile: int32(2)}
+output mime: string(audio/raw), channel-count: int32(1), sample-rate: int32(22050), pcm-encoding: int32(2)}
+OK rate=22050 channels=1 frames=179200
+exit=0
+== java 3-aac-22050-mono.m4a
+OK rate=22050 channels=1 frames=179200
+== native 4-opus-48000-stereo.webm: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/4-opus-48000-stereo.webm, /data/user/0/com.local.decodespike/files/4-opus-48000-stereo.webm.native.wav]
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/opus), durationUs: int64(11908000), csd-0: data, csd-1: data, csd-2: data, track-id: int32(1), language: string(und), channel-count: int32(2), sample-rate: int32(48000), bits-per-sample: int32(32)}
+output mime: string(audio/raw), channel-count: int32(2), sample-rate: int32(48000), pcm-encoding: int32(2)}
+OK rate=48000 channels=2 frames=571848
+exit=0
+== pool 4-opus-48000-stereo.webm: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/4-opus-48000-stereo.webm, /data/user/0/com.local.decodespike/files/4-opus-48000-stereo.webm.pool.wav, pool]
+pool via libbinder_ndk
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/opus), durationUs: int64(11908000), csd-0: data, csd-1: data, csd-2: data, track-id: int32(1), language: string(und), channel-count: int32(2), sample-rate: int32(48000), bits-per-sample: int32(32)}
+output mime: string(audio/raw), channel-count: int32(2), sample-rate: int32(48000), pcm-encoding: int32(2)}
+OK rate=48000 channels=2 frames=571848
+exit=0
+== java 4-opus-48000-stereo.webm
+OK rate=48000 channels=2 frames=571848
+== native 5-opus-24000-mono.webm: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/5-opus-24000-mono.webm, /data/user/0/com.local.decodespike/files/5-opus-24000-mono.webm.native.wav]
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/opus), durationUs: int64(9408000), csd-0: data, csd-1: data, csd-2: data, track-id: int32(1), language: string(und), channel-count: int32(1), sample-rate: int32(24000), bits-per-sample: int32(32)}
+output mime: string(audio/raw), channel-count: int32(1), sample-rate: int32(48000), pcm-encoding: int32(2)}
+OK rate=48000 channels=1 frames=451848
+exit=0
+== pool 5-opus-24000-mono.webm: [/data/app/com.local.decodespike-KUw9enf3se5OeF7nzlYrCQ==/lib/x86_64/libdecspike.so, /data/user/0/com.local.decodespike/files/5-opus-24000-mono.webm, /data/user/0/com.local.decodespike/files/5-opus-24000-mono.webm.pool.wav, pool]
+pool via libbinder_ndk
+uid=10116 context=u:r:untrusted_app:s0:c116,c256,c512,c768
+track mime: string(audio/opus), durationUs: int64(9408000), csd-0: data, csd-1: data, csd-2: data, track-id: int32(1), language: string(und), channel-count: int32(1), sample-rate: int32(24000), bits-per-sample: int32(32)}
+output mime: string(audio/raw), channel-count: int32(1), sample-rate: int32(48000), pcm-encoding: int32(2)}
+OK rate=48000 channels=1 frames=451848
+exit=0
+== java 5-opus-24000-mono.webm
+OK rate=48000 channels=1 frames=451848
+DONE
+| track | route | rate (ffmpeg) | channels | seconds | ffmpeg -i seconds | frames minus ffmpeg | offset | match | level | result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1-aac-44100-stereo.m4a | native | 44100 (44100) | 2 (2) | 12.307 | 12.300 | +0 | +0 | 1.00000 | 1.000 | PASS |
+| 1-aac-44100-stereo.m4a | pool | 44100 (44100) | 2 (2) | 12.307 | 12.300 | +0 | +0 | 1.00000 | 1.000 | PASS |
+| 1-aac-44100-stereo.m4a | java | 44100 (44100) | 2 (2) | 12.307 | 12.300 | +0 | +0 | 1.00000 | 1.000 | PASS |
+| 2-aac-48000-stereo-fragmented.m4a | native | 48000 (48000) | 2 (2) | 10.731 | 10.721 | +0 | +0 | 0.99166 | 0.992 | PASS |
+| 2-aac-48000-stereo-fragmented.m4a | pool | 48000 (48000) | 2 (2) | 10.731 | 10.721 | +0 | +0 | 0.99166 | 0.992 | PASS |
+| 2-aac-48000-stereo-fragmented.m4a | java | 48000 (48000) | 2 (2) | 10.731 | 10.721 | +0 | +0 | 0.99166 | 0.992 | PASS |
+| 3-aac-22050-mono.m4a | native | 22050 (22050) | 1 (1) | 8.127 | 8.100 | +0 | +0 | 0.99496 | 0.995 | PASS |
+| 3-aac-22050-mono.m4a | pool | 22050 (22050) | 1 (1) | 8.127 | 8.100 | +0 | +0 | 0.99496 | 0.995 | PASS |
+| 3-aac-22050-mono.m4a | java | 22050 (22050) | 1 (1) | 8.127 | 8.100 | +0 | +0 | 0.99496 | 0.995 | PASS |
+| 4-opus-48000-stereo.webm | native | 48000 (48000) | 2 (2) | 11.914 | 11.908 | +648 | +0 | 0.99999 | 1.000 | PASS |
+| 4-opus-48000-stereo.webm | pool | 48000 (48000) | 2 (2) | 11.914 | 11.908 | +648 | +0 | 0.99999 | 1.000 | PASS |
+| 4-opus-48000-stereo.webm | java | 48000 (48000) | 2 (2) | 11.914 | 11.908 | +648 | +0 | 0.99999 | 1.000 | PASS |
+| 5-opus-24000-mono.webm | native | 48000 (48000) | 1 (1) | 9.414 | 9.408 | +648 | +0 | 0.99999 | 1.000 | PASS |
+| 5-opus-24000-mono.webm | pool | 48000 (48000) | 1 (1) | 9.414 | 9.408 | +648 | +0 | 0.99999 | 1.000 | PASS |
+| 5-opus-24000-mono.webm | java | 48000 (48000) | 1 (1) | 9.414 | 9.408 | +648 | +0 | 0.99999 | 1.000 | PASS |
+
+RESULT native 5/5, pool 5/5, java 5/5
