@@ -4,6 +4,9 @@ on:
     branches: [machine/anthropic/audioconv-01-spike]
 permissions:
   contents: read
+concurrency:
+  group: decode-spike
+  cancel-in-progress: true
 jobs:
   decode:
     runs-on: ubuntu-latest
