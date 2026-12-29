@@ -8,7 +8,8 @@ bin=$ANDROID_HOME/cmdline-tools/latest/bin adb=$ANDROID_HOME/platform-tools/adb 
 "$bin/sdkmanager" emulator "$image" </dev/null | tr "\r" "\n" | grep -v Unzipping | tail -3
 echo no | "$bin/avdmanager" create avd -n t -k "$image" --force >/dev/null
 sudo chmod 666 /dev/kvm
-"$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 >"$out/emulator.log" 2>&1 &
+more=; [[ $image =~ android-3[67] ]] && more="-memory 4096 -cores 4"  # Android 7 stalls with these
+"$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect $more >"$out/emulator.log" 2>&1 &
 emu=$!
 trap 's=$?; [ $s = 0 ] || tail -40 "$out/emulator.log"; kill $emu 2>/dev/null || true' EXIT
 booted=
