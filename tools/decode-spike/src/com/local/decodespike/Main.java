@@ -29,23 +29,30 @@ public class Main extends Activity {
                     byte[] buf = new byte[65536];
                     for (int n; (n = i.read(buf)) > 0; ) o.write(buf, 0, n);
                 }
-                ProcessBuilder pb = new ProcessBuilder(lib + "/libdecspike.so", in.getPath(),
-                        new File(dir, name + ".native.wav").getPath());
-                pb.environment().put("LD_LIBRARY_PATH", lib);
-                pb.redirectErrorStream(true);
-                log.println("== native " + name + ": " + pb.command());
-                try {
-                    Process p = pb.start();
-                    BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                    for (String l; (l = r.readLine()) != null; ) log.println(l);
-                    log.println("exit=" + p.waitFor());
-                } catch (Exception e) { log.println("FAIL spawn " + e); }
+                run(log, lib, in, "native");
+                run(log, lib, in, "pool");
                 log.println("== java " + name);
                 try { log.println(java(in, new File(dir, name + ".java.wav"))); }
                 catch (Exception e) { log.println("FAIL java " + e); }
             }
             log.println("DONE");
         } catch (Exception e) { android.util.Log.e("decodespike", "failed", e); }
+    }
+
+    private static void run(PrintWriter log, String lib, File in, String route) {
+        java.util.List<String> cmd = new java.util.ArrayList<>(java.util.Arrays.asList(
+                lib + "/libdecspike.so", in.getPath(), in.getPath() + "." + route + ".wav"));
+        if (route.equals("pool")) cmd.add("pool");
+        log.println("== " + route + " " + in.getName() + ": " + cmd);
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.environment().put("LD_LIBRARY_PATH", lib);
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+            for (String l; (l = r.readLine()) != null; ) log.println(l);
+            log.println("exit=" + p.waitFor());
+        } catch (Exception e) { log.println("FAIL spawn " + e); }
     }
 
     private static String java(File in, File out) throws Exception {

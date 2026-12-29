@@ -8,7 +8,7 @@ bin=$ANDROID_HOME/cmdline-tools/latest/bin adb=$ANDROID_HOME/platform-tools/adb 
 "$bin/sdkmanager" emulator "$image" </dev/null | tr "\r" "\n" | grep -v Unzipping | tail -3
 echo no | "$bin/avdmanager" create avd -n t -k "$image" --force >/dev/null
 sudo chmod 666 /dev/kvm
-"$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect >"$out/emulator.log" 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 >"$out/emulator.log" 2>&1 &
 emu=$!
 trap 's=$?; [ $s = 0 ] || tail -40 "$out/emulator.log"; kill $emu 2>/dev/null || true' EXIT
 booted=
@@ -21,7 +21,7 @@ done
 echo "booted"
 for i in 1 2 3 4 5; do timeout 60 $adb install -r "$apk" && break; sleep 5; done
 timeout 60 $adb shell am start -n $pkg/.Main
-for i in $(seq 90); do
+for i in $(seq 120); do
   $adb exec-out run-as $pkg cat files/result.txt >"$out/result.txt" 2>/dev/null || true
   grep -q '^DONE' "$out/result.txt" && break; sleep 2
 done

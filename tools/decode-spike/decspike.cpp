@@ -1,5 +1,6 @@
 // Throwaway test: decode one audio file to a 16-bit WAV with Android's own
-// extractor and codec, as a plain executable. usage: decspike IN OUT.wav
+// extractor and codec, as a plain executable. usage: decspike IN OUT.wav [pool]
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaExtractor.h>
@@ -9,6 +10,28 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+// Some Android versions send decoder callbacks over binder. An app process has
+// threads listening for them; a plain executable has none and waits forever.
+// "pool" starts those threads. Neither entry point is part of the public NDK.
+struct Sp { void *p; ~Sp() {} };
+static void startBinderPool() {
+    if (void *ndk = dlopen("libbinder_ndk.so", RTLD_NOW)) {
+        if (auto start = (void (*)())dlsym(ndk, "ABinderProcess_startThreadPool")) {
+            start();
+            printf("pool via libbinder_ndk\n");
+            return;
+        }
+    }
+    void *lib = dlopen("libbinder.so", RTLD_NOW);
+    if (!lib) { printf("pool unavailable: %s\n", dlerror()); return; }
+    auto self = (Sp (*)())dlsym(lib, "_ZN7android12ProcessState4selfEv");
+    auto start = (void (*)(void *))dlsym(lib, "_ZN7android12ProcessState15startThreadPoolEv");
+    if (!self || !start) { printf("pool unavailable: no symbols\n"); return; }
+    static Sp ps = self();
+    start(ps.p);
+    printf("pool via libbinder\n");
+}
 
 static int fail(const char *what, long code) {
     printf("FAIL %s code=%ld\n", what, code);
@@ -26,7 +49,8 @@ static void header(FILE *f, int32_t rate, int32_t ch, uint32_t bytes) {
 
 int main(int argc, char **argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
-    if (argc != 3) return fail("usage", argc);
+    if (argc < 3) return fail("usage", argc);
+    if (argc > 3) startBinderPool();
     char ctx[128] = {0};
     if (FILE *a = fopen("/proc/self/attr/current", "r")) { fread(ctx, 1, 127, a); fclose(a); }
     printf("uid=%d context=%s\n", getuid(), ctx);
@@ -67,7 +91,7 @@ int main(int argc, char **argv) {
     bool inDone = false, outDone = false;
     time_t t0 = time(nullptr);
     while (!outDone) {
-        if (time(nullptr) - t0 > 60) return fail("timeout", bytes);
+        if (time(nullptr) - t0 > 12) return fail("timeout", bytes);
         if (!inDone) {
             ssize_t i = AMediaCodec_dequeueInputBuffer(codec, 5000);
             if (i >= 0) {

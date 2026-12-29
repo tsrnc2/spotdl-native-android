@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["android-24;default", "android-29;default", "android-36;default", "android-37.2;default"]
+        image: ["android-24;default", "android-26;default", "android-28;default", "android-29;default", "android-36;default", "android-37.2;default"]
     steps:
       - uses: actions/checkout@v4
         with:

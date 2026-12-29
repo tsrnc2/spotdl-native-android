@@ -10,7 +10,8 @@ make() { # name rate channels seconds codec-options...
     -f lavfi -i "sine=f=440:r=$rate:d=$sec" \
     -filter_complex "$mix" -ar "$rate" -ac "$ch" "$@" "$out/$name"
 }
-make 1-aac-44100-stereo.m4a 44100 2 12.3 -c:a aac -b:a 128k
+# Track 1 has noise substitution off: with it on, every decoder makes its own noise.
+make 1-aac-44100-stereo.m4a 44100 2 12.3 -c:a aac -aac_pns 0 -b:a 128k
 make 2-aac-48000-stereo-fragmented.m4a 48000 2 10.7 -c:a aac -b:a 128k -movflags dash+frag_keyframe+empty_moov -frag_duration 2000000
 make 3-aac-22050-mono.m4a 22050 1 8.1 -c:a aac -b:a 48k
 make 4-opus-48000-stereo.webm 48000 2 11.9 -c:a libopus -b:a 128k
