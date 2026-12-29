@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -51,11 +52,13 @@ bool contains(const std::string& text, std::string_view part) { return text.find
 struct TempFile {
     std::string path;
     explicit TempFile(const char* suffix) {
-        char name[] = "/tmp/audioconv-test-XXXXXX";
-        const int fd = ::mkstemp(name);
+        // TMPDIR lets the tests run where /tmp does not exist (Android: /data/local/tmp).
+        const char* dir = std::getenv("TMPDIR");
+        std::string name = std::string(dir && *dir ? dir : "/tmp") + "/audioconv-test-XXXXXX";
+        const int fd = ::mkstemp(name.data());
         if (fd >= 0) ::close(fd);
-        std::remove(name);
-        path = std::string(name) + suffix;
+        std::remove(name.c_str());
+        path = name + suffix;
         std::ofstream(path) << "x";
     }
     ~TempFile() { std::remove(path.c_str()); }
