@@ -1,0 +1,17 @@
+name: decode-spike
+on:
+  push:
+    branches: [machine/anthropic/audioconv-01-spike]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          ls -l /dev/kvm || true
+          nproc; free -g | head -2; df -h / | tail -1
+          echo "$ANDROID_HOME"; ls "$ANDROID_HOME" "$ANDROID_HOME/ndk" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms" "$ANDROID_HOME/licenses"
+          which ffmpeg ffprobe java || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E 'system-images;android-(2[4-9]|3[0-9][^;]*);(default|google_apis|google_atd|aosp_atd);x86_64' | awk '{print $1}'
