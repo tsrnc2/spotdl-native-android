@@ -37,7 +37,9 @@ jobs:
       - run: cmake --build build -j --verbose
       - run: ctest --test-dir build --verbose --output-on-failure | tee ctest.log
       # CMake leaves spotdl_contract out when it finds no Python; that must not pass unseen.
-      - run: grep -F '100% tests passed, 0 tests failed out of 2' ctest.log
+      - run: |
+          grep -E 'Test +#1: unit \.+ +Passed ' ctest.log
+          grep -E 'Test +#2: spotdl_contract \.+ +Passed ' ctest.log
 
   android-build:
     runs-on: ubuntu-latest
