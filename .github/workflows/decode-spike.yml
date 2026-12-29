@@ -5,13 +5,20 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
+  decode:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["android-24;default", "android-29;default", "android-36;default", "android-37.2;default"]
     steps:
-      - run: |
-          ls -l /dev/kvm || true
-          nproc; free -g | head -2; df -h / | tail -1
-          echo "$ANDROID_HOME"; ls "$ANDROID_HOME" "$ANDROID_HOME/ndk" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms" "$ANDROID_HOME/licenses"
-          which ffmpeg ffprobe java || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E 'system-images;android-(2[4-9]|3[0-9][^;]*);(default|google_apis|google_atd|aosp_atd);x86_64' | awk '{print $1}'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null && ffmpeg -version | head -1
+      - run: tools/decode-spike/samples.sh "$RUNNER_TEMP/samples"
+      - run: for f in "$RUNNER_TEMP"/samples/*; do ffmpeg -hide_banner -i "$f" 2>&1 | grep -E 'Input|Duration|Stream'; done || true
+      - run: tools/decode-spike/build.sh "$RUNNER_TEMP/samples" x86_64
+      - run: tools/decode-spike/run.sh "system-images;${{ matrix.image }};x86_64" tools/decode-spike/build/app.apk "$RUNNER_TEMP/out"
+      - run: python3 -I tools/decode-spike/compare.py "$RUNNER_TEMP/samples" "$RUNNER_TEMP/out" | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
