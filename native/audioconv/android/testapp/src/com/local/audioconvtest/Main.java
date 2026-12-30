@@ -212,7 +212,10 @@ public class Main extends Activity {
             player.start();
             boolean done = completed.await(40, TimeUnit.SECONDS) && error[0] == null;
             int position = player.getCurrentPosition();
-            boolean atEnd = Math.abs(position - duration) < 400;
+            // Seeking in an MP3 goes by a table in steps of 1 percent, so the position is that
+            // rough in long files. The files named ffmpeg-* are FFmpeg's own, for comparison.
+            int tolerance = file.getName().endsWith(".mp3") ? Math.max(400, duration / 100) : 400;
+            boolean atEnd = Math.abs(position - duration) < tolerance;
             return (done && atEnd ? "ok " : "FAIL ") + file.getName() + ": length " + duration + " ms, stopped at "
                     + position + " ms" + (error[0] == null ? "" : ", " + error[0]);
         } catch (Exception exc) {

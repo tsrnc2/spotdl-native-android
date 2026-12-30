@@ -144,6 +144,10 @@ def main() -> int:
     print("|---|---|---|---|---|---|---|---|")
     with tempfile.TemporaryDirectory() as scratch, concurrent.futures.ThreadPoolExecutor() as pool:
         rows = list(pool.map(lambda job: check(*job, options.converted, Path(scratch)), jobs))
+        if options.tagged:  # FFmpeg's own long MP3, for the player test
+            options.tagged.mkdir(parents=True, exist_ok=True)
+            for path in Path(scratch).glob("7-*__128k.mp3"):
+                shutil.copy(path, options.tagged / f"ffmpeg-{path.name}")
     for row, passed in rows:
         print(row)
         good &= passed
@@ -152,7 +156,6 @@ def main() -> int:
         sys.path.insert(0, str(Path(__file__).parent))
         from spotdl_tags import embedder
 
-        options.tagged.mkdir(parents=True, exist_ok=True)
         embed = embedder(options.spotdl_utils)
         paths = [options.converted / f"{sample.name}__{kind}.{KINDS[kind][0]}" for sample, kind in jobs]
         failures = {path.name: problem for path in paths if (problem := tag_check(path, options.tagged, embed))}

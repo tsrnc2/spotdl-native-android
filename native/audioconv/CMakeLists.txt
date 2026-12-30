@@ -33,7 +33,8 @@ if(ANDROID)
     # Packaged like today's libffmpeg.so: an executable with a lib*.so name, so
     # the installer extracts it into nativeLibraryDir where it may be executed.
     set_target_properties(audioconv PROPERTIES OUTPUT_NAME "libaudioconv" SUFFIX ".so")
-    target_link_options(audioconv PRIVATE -static-libstdc++ -Wl,-z,max-page-size=16384)
+    # libmp3lame.so lies beside it, so it is found with or without LD_LIBRARY_PATH.
+    target_link_options(audioconv PRIVATE -static-libstdc++ -Wl,-z,max-page-size=16384 "-Wl,-rpath,$ORIGIN")
 endif()
 
 if(AUDIOCONV_BUILD_TESTS)

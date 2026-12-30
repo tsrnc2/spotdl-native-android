@@ -15,6 +15,7 @@ static_assert(std::endian::native == std::endian::little, "PCM is exchanged and 
 
 constexpr std::size_t kInputWindow = 64 * 1024;  // compressed bytes queued ahead for the decoder
 constexpr std::uint32_t kAacFrame = 1024;
+constexpr std::uint32_t kFlushFrames = 4 * kAacFrame;
 constexpr std::uint32_t kDefaultAacBitrate = 128'000;  // FFmpeg's default
 
 // m4a from PCM, through Android's AAC encoder.
@@ -42,6 +43,10 @@ public:
     }
 
     void finish() override {
+        // Silence pushes the last real samples out of the encoder: some Android
+        // versions do not empty it at the end. The edit list hides the silence.
+        const std::vector<std::int16_t> silence(std::size_t{kFlushFrames} * channels_);
+        encoder_->queue(ByteView(reinterpret_cast<const std::uint8_t*>(silence.data()), silence.size() * 2));
         encoder_->queue_end();
         store();
         const auto& format = encoder_->format();
@@ -49,17 +54,24 @@ public:
         if (format->sample_rate != sample_rate_ || format->channels != channels_) {
             throw ConvertError("the app's AAC encoder changed the sample rate or channels");
         }
-        const std::int64_t missing = format->encoder_delay + frames_ - writer_->total();
-        if (missing > kAacFrame) throw ConvertError("the app's AAC encoder left out the end of the track");
+        const std::int64_t needed = format->encoder_delay + frames_;
+        if (writer_->total() < needed) {
+            throw ConvertError("the app's AAC encoder left out the end of the track (" +
+                               std::to_string(writer_->total()) + " of " + std::to_string(needed) + " samples)");
+        }
         const M4aWriter::Track track{aac_sample_entry(format->config, sample_rate_, channels_, bitrate_bps_),
                                      sample_rate_, format->encoder_delay};
-        writer_->finish(track, frames_ - std::max<std::int64_t>(missing, 0));
+        writer_->finish(track, frames_);
     }
 
 private:
     void store() {
         bool needs_input = false;
-        while (auto packet = encoder_->receive(needs_input)) writer_->add(*packet, kAacFrame);
+        while (auto packet = encoder_->receive(needs_input)) {
+            // Packets that hold nothing but the silence of finish() are left out.
+            if (writer_->total() >= encoder_->format()->encoder_delay + frames_) continue;
+            writer_->add(*packet, kAacFrame);
+        }
     }
 
     OutputFile& out_;

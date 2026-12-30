@@ -34,7 +34,7 @@ build() {
     echo "== $abi $f"
     file "$path"
     grep -E 'Type:|Machine:' <<<"$header"
-    grep -E 'NEEDED|FLAGS_1' <<<"$dynamic"
+    grep -E 'NEEDED|FLAGS_1|RUNPATH' <<<"$dynamic"
     echo "LOAD alignment: $aligns"
     echo "size: $(stat -c %s "$path") bytes"
     sha256sum "$path"
@@ -44,6 +44,7 @@ build() {
     grep -q 'interpreter: /system/bin/linker64' <<<"$program" || die "$f: not an executable for Android"
     [ -n "$needed" ] || die "$f: no NEEDED entries read"
     ! grep -vxE 'lib(c|m|dl)\.so' <<<"$needed" || die "$f: needs more than libc, libm and libdl"
+    [ "$f" != libaudioconv.so ] || grep -qF '[$ORIGIN]' <<<"$dynamic" || die "$f: no runpath"
     [ "$aligns" = 0x4000 ] || die "$f: LOAD alignment is not 0x4000"
   done
 }
