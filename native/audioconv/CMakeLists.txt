@@ -7,13 +7,23 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(AUDIOCONV_BUILD_TESTS "Build the unit tests and the test-only fake converter" ON)
+option(AUDIOCONV_CONVERT_TEST "Also compare real conversions with FFmpeg (needs ffmpeg, LAME, numpy, mutagen)" OFF)
 
 add_library(audioconv_core STATIC
     src/app.cpp
     src/cli.cpp
-    src/pipeline.cpp
-    src/progress.cpp)
+    src/codec_client.cpp
+    src/file.cpp
+    src/m4a_writer.cpp
+    src/media_pipeline.cpp
+    src/mp3_writer.cpp
+    src/mp4_reader.cpp
+    src/progress.cpp
+    src/source.cpp
+    src/wav_writer.cpp
+    src/webm_reader.cpp)
 target_include_directories(audioconv_core PUBLIC src)
+target_link_libraries(audioconv_core PUBLIC ${CMAKE_DL_LIBS})  # LAME is loaded at run time
 target_compile_options(audioconv_core PUBLIC -Wall -Wextra -Wpedantic -Werror)
 
 add_executable(audioconv src/main.cpp)
@@ -33,6 +43,7 @@ if(AUDIOCONV_BUILD_TESTS)
         tests/test_main.cpp
         tests/test_app.cpp
         tests/test_cli.cpp
+        tests/test_media.cpp
         tests/test_progress.cpp)
     target_link_libraries(audioconv_tests PRIVATE audioconv_core)
     add_test(NAME unit COMMAND audioconv_tests)
@@ -54,6 +65,12 @@ if(AUDIOCONV_BUILD_TESTS)
                     --audioconv $<TARGET_FILE:audioconv>
                     --fake $<TARGET_FILE:audioconv_fake>
                     --spotdl-utils ${CMAKE_CURRENT_SOURCE_DIR}/../../app/src/main/python/spotdl/utils)
+            if(AUDIOCONV_CONVERT_TEST)
+                add_test(NAME convert
+                    COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/convert_test.py
+                        --audioconv $<TARGET_FILE:audioconv>
+                        --spotdl-utils ${CMAKE_CURRENT_SOURCE_DIR}/../../app/src/main/python/spotdl/utils)
+            endif()
         endif()
     endif()
 endif()

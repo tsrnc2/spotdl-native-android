@@ -2,6 +2,9 @@
 # Android checks for audioconv, run by .github/workflows/audioconv.yml.
 #   android-check.sh build ABI OUT_DIR       build the three programs, inspect them, copy them to OUT_DIR
 #   android-check.sh emulate IMAGE BIN_DIR   boot an emulator and run the programs through adb shell
+#   android-check.sh convert IMAGE APK SAMPLES OUT_DIR
+#       boot an emulator, convert the samples in the test app, compare the files with FFmpeg's,
+#       tag them with spotDL's code and play the tagged files
 set -euo pipefail
 
 die() { echo "FAIL: $*" >&2; exit 1; }
@@ -109,7 +112,7 @@ emulate() {
   last=$(tail -1 <<<"$out")
   if [[ $last =~ ^([0-9]+)\ of\ ([0-9]+)\ tests\ passed$ ]]; then
     must [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]
-    must [ "${BASH_REMATCH[2]}" -ge 46 ]
+    must [ "${BASH_REMATCH[2]}" -ge 57 ]
   else
     must false
   fi
@@ -124,9 +127,9 @@ emulate() {
   tail=$dir/out.mp3
 
   on_device "./libaudioconv.so $head $tail"
-  must contains "$err" 'no codec backend'
-  must [ "$(timeout 20 "$adb" shell "if [ -e $tail ]; then echo present; else echo absent; fi" | tr -d '\r')" = absent ]
-  report "c. conversion refused, no output file" 3 "$(tail -1 <<<"$err")"
+  must contains "$err" 'neither an MP4 (m4a) nor a WebM file'
+  must [ "$(timeout 20 "$adb" shell "if [ -e $tail ] || [ -e $tail.part ]; then echo present; else echo absent; fi" | tr -d '\r')" = absent ]
+  report "c. input that is not audio refused, no output file" 3 "$(tail -1 <<<"$err")"
 
   on_device "./libaudioconv.so $head -af loudnorm $tail"
   must contains "$err" "unsupported option '-af'"
@@ -148,8 +151,57 @@ emulate() {
   [ "$failed" = 0 ] || die "a check failed"
 }
 
+# Runs one mode of the test app and prints its log.
+app() { # MODE
+  local log=$out_dir/$1.txt line
+  timeout 60 "$adb" shell am start -S -n "$pkg/.Main" -e mode "$1"
+  for _ in $(seq 240); do
+    timeout 20 "$adb" exec-out run-as "$pkg" cat "files/$1.txt" >"$log" 2>/dev/null || true
+    grep -q '^DONE' "$log" && break
+    sleep 2
+  done
+  cat "$log"
+  timeout 60 "$adb" logcat -d >"$out_dir/logcat-$1.txt"
+  line=$(tail -1 "$log")
+  if [ "$line" != 'DONE PASS' ]; then
+    grep -E 'audioconvtest|AudioCodecServer|DEBUG|FATAL|avc: +denied|libc  ' "$out_dir/logcat-$1.txt" | tail -60 || true
+    failed=1
+  fi
+}
+
+convert() {
+  local image=$1 apk=$2 samples=$3 here file
+  out_dir=$4 pkg=com.local.audioconvtest adb=$ANDROID_HOME/platform-tools/adb failed=0
+  here=$(cd "$(dirname "$0")/.." && pwd)
+  mkdir -p "$out_dir/converted"
+  boot "$image"
+  echo "booted: Android $(prop ro.build.version.release), API $(prop ro.build.version.sdk), $(prop ro.product.cpu.abilist)"
+  for _ in 1 2 3 4 5; do timeout 120 "$adb" install -r "$apk" && break; sleep 5; done
+  app convert
+  for file in $(timeout 20 "$adb" shell run-as "$pkg" ls files/converted | tr -d '\r'); do
+    timeout 60 "$adb" exec-out run-as "$pkg" cat "files/converted/$file" >"$out_dir/converted/$file"
+  done
+  python3 -I "$here/tests/compare.py" "$samples" "$out_dir/converted" --tagged "$out_dir/tagged" \
+    --spotdl-utils "$here/../../app/src/main/python/spotdl/utils" | tee "$out_dir/compare.md" || failed=1
+
+  timeout 120 "$adb" push "$out_dir/tagged" /data/local/tmp/
+  timeout 20 "$adb" shell chmod -R a+rX /data/local/tmp/tagged
+  timeout 60 "$adb" shell run-as "$pkg" cp -r /data/local/tmp/tagged files/
+  app play
+  {
+    echo "## $image"
+    grep -E '^(Android|FAIL|DONE)' "$out_dir/convert.txt"
+    cat "$out_dir/compare.md"
+    echo
+    echo "Played to the end by MediaPlayer: $(grep -c '^ok' "$out_dir/play.txt" || true) files"
+    grep '^FAIL' "$out_dir/play.txt" || true
+  } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+  [ "$failed" = 0 ] || die "a check failed"
+}
+
 case ${1-} in
   build) build "$2" "$3" ;;
   emulate) emulate "$2" "$3" ;;
-  *) die "usage: $0 build ABI OUT_DIR | emulate IMAGE BIN_DIR" ;;
+  convert) convert "$2" "$3" "$4" "$5" ;;
+  *) die "usage: $0 build ABI OUT_DIR | emulate IMAGE BIN_DIR | convert IMAGE APK SAMPLES OUT_DIR" ;;
 esac

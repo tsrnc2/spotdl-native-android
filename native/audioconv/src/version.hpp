@@ -4,7 +4,7 @@
 namespace audioconv {
 
 // Version of this program (not of FFmpeg).
-inline constexpr const char kVersion[] = "0.1.0";
+inline constexpr const char kVersion[] = "0.2.0";
 
 // The caller this command line is written for.
 inline constexpr const char kContractSource[] = "spotdl/utils/ffmpeg.py at fa5471f";
