@@ -12,6 +12,7 @@ namespace audioconv {
 namespace {
 
 constexpr std::size_t kMaxMessage = 16u << 20;
+constexpr std::size_t kCompactAt = 256 * 1024;
 constexpr int kTimeoutMs = 60'000;
 
 void put_block(Bytes& out, ByteView data) {
@@ -118,8 +119,8 @@ CodecSession CodecSession::aac_encoder(const std::string& socket_path, std::uint
 
 void CodecSession::message(char type, ByteView payload) {
     if (payload.size() > kMaxMessage) throw ConvertError("the input file is damaged: packet too large");
-    if (sent_ == outgoing_.size()) {
-        outgoing_.clear();
+    if (sent_ == outgoing_.size() || sent_ >= kCompactAt) {
+        outgoing_.erase(outgoing_.begin(), outgoing_.begin() + static_cast<std::ptrdiff_t>(sent_));
         sent_ = 0;
     }
     put_u8(outgoing_, static_cast<std::uint8_t>(type));
