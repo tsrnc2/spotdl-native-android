@@ -7,6 +7,8 @@ import android.media.MediaFormat;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Process;
 import android.system.Os;
 import android.system.OsConstants;
@@ -21,6 +23,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -37,8 +41,7 @@ public final class AudioCodecServer implements Closeable {
     private static final int MAX_MESSAGE = 16 << 20;
     private static final int MAX_SESSIONS = 8;
     private static final int SOCKET_TIMEOUT_MS = 60_000;
-    private static final long CODEC_STALL_NS = 30_000_000_000L;
-    private static final long POLL_US = 10_000;
+    private static final int CODEC_STALL_S = 30;
     private static final int PCM_16BIT = 2; // AudioFormat.ENCODING_PCM_16BIT
 
     /**
@@ -138,7 +141,21 @@ public final class AudioCodecServer implements Closeable {
         out.write(payload);
     }
 
+    private static final class Event {
+        final int index;
+        final MediaCodec.BufferInfo output; // null: an input buffer is free
+        final MediaCodec.CodecException error;
+
+        Event(int index, MediaCodec.BufferInfo output, MediaCodec.CodecException error) {
+            this.index = index;
+            this.output = output;
+            this.error = error;
+        }
+    }
+
     private static final class Session {
+        private final HandlerThread callbacks = new HandlerThread("audio-codec-callbacks");
+        private final LinkedBlockingQueue<Event> events = new LinkedBlockingQueue<>();
         private final DataInputStream in;
         private final DataOutputStream out;
         private boolean encoding;
@@ -168,6 +185,7 @@ public final class AudioCodecServer implements Closeable {
                 throw new IllegalArgumentException("protocol version " + version + ", expected " + PROTOCOL_VERSION);
             }
             encoding = type == 'E';
+            callbacks.start();
             try {
                 codec = encoding ? openEncoder() : openDecoder();
                 codec.start();
@@ -177,6 +195,7 @@ public final class AudioCodecServer implements Closeable {
                 if (codec != null) {
                     codec.release();
                 }
+                callbacks.quit();
             }
         }
 
@@ -208,11 +227,12 @@ public final class AudioCodecServer implements Closeable {
             return configured(mime, format, true);
         }
 
-        private static MediaCodec configured(String mime, MediaFormat format, boolean encoder) throws IOException {
+        private MediaCodec configured(String mime, MediaFormat format, boolean encoder) throws IOException {
             String name = androidsOwn(mime, encoder);
             MediaCodec codec = name != null ? MediaCodec.createByCodecName(name)
                     : encoder ? MediaCodec.createEncoderByType(mime) : MediaCodec.createDecoderByType(mime);
             try {
+                codec.setCallback(new Events(), new Handler(callbacks.getLooper()));
                 codec.configure(format, null, null, encoder ? MediaCodec.CONFIGURE_FLAG_ENCODE : 0);
                 return codec;
             } catch (RuntimeException exc) {
@@ -242,34 +262,52 @@ public final class AudioCodecServer implements Closeable {
             return old;
         }
 
-        private void convert() throws IOException {
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            long lastStep = System.nanoTime();
+        /** Passes the codec's buffers on to the session's thread as they become free. */
+        private final class Events extends MediaCodec.Callback {
+            @Override
+            public void onInputBufferAvailable(MediaCodec codec, int index) {
+                events.add(new Event(index, null, null));
+            }
+
+            @Override
+            public void onOutputBufferAvailable(MediaCodec codec, int index, MediaCodec.BufferInfo info) {
+                events.add(new Event(index, info, null));
+            }
+
+            @Override
+            public void onError(MediaCodec codec, MediaCodec.CodecException error) {
+                events.add(new Event(-1, null, error));
+            }
+
+            @Override
+            public void onOutputFormatChanged(MediaCodec codec, MediaFormat format) {
+                // Read per buffer in take().
+            }
+        }
+
+        private void convert() throws Exception {
             boolean endQueued = false;
             while (true) {
-                boolean moved = false;
-                if (!endQueued) {
-                    int index = codec.dequeueInputBuffer(0);
-                    if (index >= 0) {
-                        out.flush(); // reading may wait for the program, and it may wait for this
-                        endQueued = fill(index);
-                        moved = true;
-                        lastStep = System.nanoTime(); // time spent waiting for the program is not a stall
-                    }
-                }
-                int index = codec.dequeueOutputBuffer(info, moved ? 0 : POLL_US);
-                if (index >= 0) {
-                    boolean last = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
-                    take(index, info);
-                    codec.releaseOutputBuffer(index, false);
-                    lastStep = System.nanoTime();
-                    if (last) {
-                        send(out, 'Z', new byte[0]);
-                        out.flush();
-                        return;
-                    }
-                } else if (System.nanoTime() - lastStep > CODEC_STALL_NS) {
+                Event event = events.poll(CODEC_STALL_S, TimeUnit.SECONDS);
+                if (event == null) {
                     throw new IllegalStateException(codec.getName() + " stopped responding");
+                }
+                if (event.error != null) {
+                    throw event.error;
+                }
+                if (event.output == null) {
+                    if (!endQueued) {
+                        out.flush(); // reading may wait for the program, and it may wait for this
+                        endQueued = fill(event.index);
+                    }
+                    continue;
+                }
+                take(event.index, event.output);
+                codec.releaseOutputBuffer(event.index, false);
+                if ((event.output.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                    send(out, 'Z', new byte[0]);
+                    out.flush();
+                    return;
                 }
             }
         }
