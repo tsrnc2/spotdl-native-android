@@ -395,7 +395,7 @@ public final class AudioCodecServer implements Closeable {
             sentFormat = format;
         }
 
-        /** The AudioSpecificConfig: from the stream, from the format, or worked out from what was asked for. */
+        /** The AudioSpecificConfig. The stream's comes first: on Android 7 the format's can be empty. */
         private byte[] encoderConfig(MediaFormat format, int outRate, int outChannels) {
             if (configFromStream.length > 0) {
                 return configFromStream;
@@ -408,7 +408,7 @@ public final class AudioCodecServer implements Closeable {
                 csd.get(config);
                 return config;
             }
-            // Android 7 sometimes gives neither. For AAC-LC, the rate and channels settle it.
+            // Not seen in the tests. For AAC-LC, the rate and channels settle it.
             int[] rates = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
             for (int i = 0; i < rates.length; i++) {
                 if (rates[i] == outRate) {

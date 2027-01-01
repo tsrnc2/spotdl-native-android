@@ -163,7 +163,7 @@ Results of the last run, 32 files per version (seven inputs to mp3 at 128k, mp3 
 
 | Android | API | Program and LAME | Files that match FFmpeg's | Tags and cover | Played to the end |
 |---|---|---|---|---|---|
-| 7.0 | 24 | x86_64 | TBD | TBD | TBD |
+| 7.0 | 24 | x86_64 | 32 | 32 | 32 |
 | 8.0 | 26 | x86_64 | 32 | 32 | 32 |
 | 10 | 29 | x86_64 | 32 | 32 | 32 |
 | 14 | 34 | arm64, the app's own LAME, translated by the emulator | 32 | 32 | 32 |
