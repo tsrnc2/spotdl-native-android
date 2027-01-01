@@ -113,7 +113,7 @@ class ContractTest(unittest.TestCase):
                 ok, error = FFMPEG.convert(source, target, OPTIONS.audioconv, output_format, bitrate)
                 self.assertFalse(ok)
                 self.assertEqual(error["return_code"], 3, error)
-                self.assertRegex(error["error"], "neither an MP4|cannot write this format yet|m4a needs a bitrate")
+                self.assertRegex(error["error"], "neither an MP4|(m4a|opus) needs a bitrate")
                 count += 1
         self.assertEqual(count, len(FORMATS) * len(INPUT_EXTENSIONS) * len(BITRATES))
 

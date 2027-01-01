@@ -1,11 +1,9 @@
 """Checks the pages of an Ogg Opus or Ogg Vorbis file: checksums, order, and the position on every page.
 
-usage: ogg_check.py FILE...   Test only. Needs ffprobe for Vorbis, whose packets do not state their length openly.
+usage: ogg_check.py FILE...   Test only. Uses no other program and nothing of audioconv.
 """
 
-import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
 
@@ -37,14 +35,31 @@ def opus_samples(packet: bytes) -> int:
     return frame * [1, 2, 2, packet[1] & 63 if len(packet) > 1 else 0][packet[0] & 3]
 
 
-def vorbis_samples(path: Path) -> list:
-    text = subprocess.run(["ffprobe", "-v", "error", "-of", "json", "-show_entries", "packet=duration", path],
-                          stdout=subprocess.PIPE, check=True).stdout
-    return [int(packet.get("duration", 0)) for packet in json.loads(text)["packets"]]
+def vorbis_block_sizes(identification: bytes, setup: bytes) -> list:
+    """Block size of every mode. The modes are the last thing in the setup header, so they are read from its end."""
+    short, long = 1 << (identification[28] & 15), 1 << (identification[28] >> 4)
+    bits = "".join(f"{byte:08b}"[::-1] for byte in setup).rstrip("0")[:-1]  # without padding and framing bit
+    sizes, found = [], []
+    for count in range(1, 65):  # a mode: long block?, window type 0, transform type 0, mapping
+        mode = bits[len(bits) - 41 * count :][:41]
+        if "1" in mode[1:33] or "1" in mode[39:]:
+            break
+        sizes.insert(0, long if mode[0] == "1" else short)
+        if int(bits[len(bits) - 41 * count - 6 :][:6][::-1], 2) == count - 1:
+            found = list(sizes)
+    return found
 
 
-def check(path: Path) -> list:
-    """Returns what is wrong with the file; an empty list if nothing is."""
+def vorbis_samples(packets: list) -> list:
+    """Samples that each audio packet completes (Vorbis I, section 1.3.2)."""
+    sizes = vorbis_block_sizes(packets[0], packets[2])
+    mode_bits = (len(sizes) - 1).bit_length()
+    blocks = [sizes[packet[0] >> 1 & (1 << mode_bits) - 1] for packet in packets[3:]]
+    return [0] + [before // 4 + block // 4 for before, block in zip(blocks, blocks[1:])]
+
+
+def check(path: Path, length: int = None) -> list:
+    """Returns what is wrong with the file; an empty list if nothing is. `length`: the samples it has to hold."""
     data, at, problems = path.read_bytes(), 0, []
     pages, packets, partial, serial = [], [], None, None  # pages: position, packets ended so far
     while at < len(data):
@@ -85,14 +100,9 @@ def check(path: Path) -> list:
         return [*problems, "neither Opus nor Vorbis"]
     if pages[0] != (0, 1) or (0, headers) not in pages:
         problems.append("headers do not have their own pages")
-    samples = [0] * headers + ([opus_samples(packet) for packet in packets[2:]] if opus else vorbis_samples(path))
-    if len(samples) != len(packets):
-        problems.append(f"{len(samples)} packet lengths for {len(packets)} packets")
+    samples = [0] * headers + ([opus_samples(packet) for packet in packets[2:]] if opus else vorbis_samples(packets))
     skip = struct.unpack("<H", packets[0][10:12])[0] if opus else 0
     audio = [page for page in pages if page[1] > headers and page[0] != -1]
-    if not opus:
-        # ffprobe takes the cut at the end into account, and a start block that only primes the decoder.
-        samples[headers:headers + 1] = [0]
     previous = 0
     for number, (granule, ended) in enumerate(audio):
         total, last = sum(samples[:ended]), number + 1 == len(audio)
@@ -101,6 +111,8 @@ def check(path: Path) -> list:
         previous = granule
     if audio[-1][0] <= skip or audio[-1][0] <= sum(samples[:-1]):
         problems.append("the end cuts off whole packets")
+    if length is not None and audio[-1][0] - skip != length:
+        problems.append(f"{audio[-1][0] - skip} samples instead of {length}")
     return problems
 
 

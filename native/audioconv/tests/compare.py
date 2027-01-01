@@ -140,9 +140,17 @@ def check(sample: Path, kind: str, converted: Path, scratch: Path) -> tuple:
     if extension == "m4a" and not index_before_audio(ours):
         problems.append("index after audio")
     if extension in ("ogg", "opus"):
-        problems += ogg_check.check(ours)[:3]
+        # To the sample, where the other formats allow for FFmpeg's padding.
+        wav = probe(converted / f"{sample.name}__pcm.wav")
+        frames = (converted / f"{sample.name}__pcm.wav").stat().st_size - 44
+        frames //= 2 * wav["channels"]
+        problems += ogg_check.check(ours, (frames * a["rate"] * 2 + wav["rate"]) // (2 * wav["rate"]))[:3]
     if extension == "flac":
         problems += flac_problems(ours, converted / f"{sample.name}__pcm.wav", theirs)
+    if kind in ("opus", "vorbis", "vorbis5"):  # the bitrate or quality asked for was used
+        ratio = ours.stat().st_size / theirs.stat().st_size
+        if not 0.9 < ratio < 1.1 and (sample.name, kind) not in FFMPEG_INSTEAD:
+            problems.append(f"{ratio:.2f} times the size of FFmpeg's")
     if kind in ("copy", "stream") and packets(ours) != packets(sample):
         problems.append("packets are not identical")
     row = (f"| {sample.name} | {kind}.{extension} | {a['seconds']:.3f} | {b['seconds']:.3f} | "
