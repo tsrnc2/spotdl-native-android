@@ -185,16 +185,17 @@ CI (`.github/workflows/audioconv.yml`) repeats this on emulators with the real s
 `libaudioconv.so` the way spotDL starts FFmpeg, the files are compared with FFmpeg's in the same way, tagged, and
 played to the end by the system's `MediaPlayer`.
 
-Results of the last run, 32 files per version (seven inputs to mp3 at 128k, mp3 variable, m4a, m4a copy and wav):
+Results of the last run, 60 files per version (seven inputs to mp3 and ogg at 128k and variable, m4a, opus, flac and wav,
+and the copies):
 
-| Android | API | Program and LAME | Files that match FFmpeg's | Tags and cover | Played to the end |
+| Android | API | Program and encoders | Files that match FFmpeg's | Tags and cover | Played to the end |
 |---|---|---|---|---|---|
-| 7.0 | 24 | x86_64 | 32 | 32 | 32 |
-| 8.0 | 26 | x86_64 | 32 | 32 | 32 |
-| 10 | 29 | x86_64 | 32 | 32 | 32 |
-| 14 | 34 | arm64, the app's own LAME, translated by the emulator | 32 | 32 | 32 |
-| 16 | 36 | x86_64 | 32 | 32 | 32 |
-| 17 | 37.2 | x86_64 | 32 | 32 | 32 |
+| 7.0 | 24 | x86_64 | 60 | 60 | 60 |
+| 8.0 | 26 | x86_64 | 60 | 60 | 60 |
+| 10 | 29 | x86_64 | 60 | 60 | 60 |
+| 14 | 34 | arm64, the app's own encoders, translated by the emulator | 60 | 60 | 60 |
+| 16 | 36 | x86_64 | 60 | 60 | 60 |
+| 17 | 37.2 | x86_64 | 60 | 60 | 60 |
 
 The largest difference in length was 27 ms (limit: 50 ms). Most of it is the padding at the end of an AAC file, which
 audioconv cuts and FFmpeg keeps.
