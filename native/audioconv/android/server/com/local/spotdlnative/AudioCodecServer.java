@@ -381,17 +381,7 @@ public final class AudioCodecServer implements Closeable {
             if (!encoding && format.containsKey("pcm-encoding") && format.getInteger("pcm-encoding") != PCM_16BIT) {
                 throw new IllegalStateException(codec.getName() + " does not give 16-bit samples");
             }
-            byte[] config = new byte[0];
-            if (encoding) {
-                config = configFromStream;
-                ByteBuffer csd = format.getByteBuffer("csd-0");
-                if (csd != null) {
-                    csd = csd.duplicate();
-                    csd.rewind();
-                    config = new byte[csd.remaining()];
-                    csd.get(config);
-                }
-            }
+            byte[] config = encoding ? encoderConfig(format, outRate, outChannels) : new byte[0];
             byte[] name = codec.getName().getBytes(StandardCharsets.UTF_8);
             out.writeByte('F');
             out.writeInt(4 * 4 + config.length + 2 + name.length);
@@ -403,6 +393,31 @@ public final class AudioCodecServer implements Closeable {
             out.writeShort(name.length);
             out.write(name);
             sentFormat = format;
+        }
+
+        /** The AudioSpecificConfig: from the stream, from the format, or worked out from what was asked for. */
+        private byte[] encoderConfig(MediaFormat format, int outRate, int outChannels) {
+            if (configFromStream.length > 0) {
+                return configFromStream;
+            }
+            ByteBuffer csd = format.getByteBuffer("csd-0");
+            if (csd != null && csd.capacity() > 0) {
+                csd = csd.duplicate();
+                csd.clear();
+                byte[] config = new byte[csd.remaining()];
+                csd.get(config);
+                return config;
+            }
+            // Android 7 sometimes gives neither. For AAC-LC, the rate and channels settle it.
+            int[] rates = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
+            for (int i = 0; i < rates.length; i++) {
+                if (rates[i] == outRate) {
+                    Log.i(TAG, codec.getName() + " gave no configuration; using AAC-LC " + outRate + "/" + outChannels);
+                    int bits = 2 << 11 | i << 7 | outChannels << 3;
+                    return new byte[] {(byte) (bits >> 8), (byte) bits};
+                }
+            }
+            throw new IllegalStateException(codec.getName() + " gave no configuration");
         }
 
         private String readText() throws IOException {

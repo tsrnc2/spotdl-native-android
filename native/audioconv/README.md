@@ -159,13 +159,27 @@ CI (`.github/workflows/audioconv.yml`) repeats this on emulators with the real s
 `libaudioconv.so` the way spotDL starts FFmpeg, the files are compared with FFmpeg's in the same way, tagged, and
 played to the end by the system's `MediaPlayer`.
 
-RESULTS
+Results of the last run, 32 files per version (seven inputs to mp3 at 128k, mp3 variable, m4a, m4a copy and wav):
+
+| Android | API | Program and LAME | Files that match FFmpeg's | Tags and cover | Played to the end |
+|---|---|---|---|---|---|
+| 7.0 | 24 | x86_64 | TBD | TBD | TBD |
+| 8.0 | 26 | x86_64 | 32 | 32 | 32 |
+| 10 | 29 | x86_64 | 32 | 32 | 32 |
+| 14 | 34 | arm64, the app's own LAME, translated by the emulator | 32 | 32 | 32 |
+| 16 | 36 | x86_64 | 32 | 32 | 32 |
+| 17 | 37.2 | x86_64 | 32 | 32 | 32 |
+
+The largest difference in length was 27 ms (limit: 50 ms). Most of it is the padding at the end of an AAC file, which
+audioconv cuts and FFmpeg keeps.
 
 ## Not covered yet
 
 - A real phone. The arm64 program and the app's own LAME ran only through an emulator's translation.
 - The app itself: nothing starts `AudioCodecServer` or sets `AUDIOCONV_CODEC_SOCKET` in it yet, and the parent process
   in the tests is a Java activity, not Python in the foreground service (step 05).
+- Speed on a phone. Emulator times vary too much to say: a 240 s track took 4 to 8 s on Android 16 and 17 and up to
+  two minutes on the single-core Android 7, 8 and 10 emulators.
 - Real downloads, HE-AAC, more than two channels, and AAC with `-q:a`.
 - opus, ogg and flac output (step 04).
 - Callers other than spotDL's `convert()`. yt-dlp is not given this program's path today.

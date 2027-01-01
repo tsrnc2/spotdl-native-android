@@ -163,6 +163,7 @@ app() { # MODE
   done
   cat "$log"
   timeout 60 "$adb" logcat -d >"$out_dir/logcat-$1.txt"
+  grep 'gave no configuration' "$out_dir/logcat-$1.txt" || true
   line=$(tail -1 "$log")
   if [ "$line" != 'DONE PASS' ]; then
     grep -E 'audioconvtest|AudioCodecServer|DEBUG|FATAL|avc: +denied|libc  ' "$out_dir/logcat-$1.txt" | tail -60 || true
