@@ -113,7 +113,7 @@ emulate() {
   last=$(tail -1 <<<"$out")
   if [[ $last =~ ^([0-9]+)\ of\ ([0-9]+)\ tests\ passed$ ]]; then
     must [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]
-    must [ "${BASH_REMATCH[2]}" -ge 57 ]
+    must [ "${BASH_REMATCH[2]}" -ge 60 ]
   else
     must false
   fi

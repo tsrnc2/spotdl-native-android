@@ -172,6 +172,7 @@ private:
 
     void finish() {
         if (source_.packets.empty()) damaged("it holds no audio");
+        check_claimed_length(source_);
         source_.start_skip = pre_skip_;
         std::int64_t discard = 0;
         if (discard_ns_ > 0 && discard_ns_ < 1'000'000'000) discard = rescale(discard_ns_, 48000, 1'000'000'000);

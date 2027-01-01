@@ -1,6 +1,7 @@
 #include "source.hpp"
 
 #include <algorithm>
+#include <limits>
 
 namespace audioconv {
 
@@ -8,6 +9,21 @@ std::uint32_t AudioSource::largest_packet() const {
     std::uint32_t largest = 0;
     for (const Packet& packet : packets) largest = std::max(largest, packet.size);
     return largest;
+}
+
+std::int64_t AudioSource::most_frames() const {
+    // AAC: 4,096 is the longest frame of any MPEG-4 AAC kind. Opus: 120 ms at 48 kHz.
+    return static_cast<std::int64_t>(packets.size()) * (codec == SourceCodec::Opus ? 5760 : 4096);
+}
+
+void check_claimed_length(const AudioSource& source) {
+    constexpr std::int64_t kMaxSeconds = 100 * 60 * 60;  // also the most the progress lines can show
+    if (source.timescale == 0 || source.timescale > std::numeric_limits<std::int32_t>::max()) {
+        throw ConvertError("the input file is damaged: track timescale");
+    }
+    if (source.total / source.timescale >= kMaxSeconds) {
+        throw ConvertError("the input file is damaged: it claims to last 100 hours or more");
+    }
 }
 
 AudioSource open_source(const std::string& path) {

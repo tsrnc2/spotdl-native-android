@@ -21,8 +21,12 @@ constexpr std::uint32_t kDefaultAacBitrate = 128'000;  // FFmpeg's default
 // m4a from PCM, through Android's AAC encoder.
 class AacSink final : public PcmSink {
 public:
-    AacSink(OutputFile& out, std::string socket, std::uint32_t bitrate_bps, std::int64_t length_us)
-        : out_(out), socket_(std::move(socket)), bitrate_bps_(bitrate_bps), length_us_(length_us) {}
+    AacSink(OutputFile& out, std::string socket, std::uint32_t bitrate_bps, const AudioSource& source)
+        : out_(out),
+          socket_(std::move(socket)),
+          bitrate_bps_(bitrate_bps),
+          length_us_(source.length_us()),
+          most_frames_(source.most_frames()) {}
 
     void begin(std::uint32_t sample_rate, std::uint32_t channels) override {
         sample_rate_ = sample_rate;
@@ -30,7 +34,8 @@ public:
         // The most bits an AAC frame can hold.
         bitrate_bps_ = std::min(bitrate_bps_, 6 * sample_rate * channels);
         encoder_.emplace(CodecSession::aac_encoder(socket_, sample_rate, channels, bitrate_bps_));
-        const std::int64_t frames = rescale(length_us_, sample_rate, 1'000'000);
+        // The length is only what the file claims; its packets limit what can really come.
+        const std::int64_t frames = std::min(rescale(length_us_, sample_rate, 1'000'000), most_frames_);
         // 64 packets of slack for the encoder's start samples and padding.
         writer_.emplace(out_, 256, static_cast<std::size_t>(frames / kAacFrame + 64), 1);
     }
@@ -78,6 +83,7 @@ private:
     std::string socket_;
     std::uint32_t bitrate_bps_;
     std::int64_t length_us_;
+    std::int64_t most_frames_;
     std::uint32_t sample_rate_ = 0, channels_ = 0;
     std::int64_t frames_ = 0;
     std::optional<CodecSession> encoder_;
@@ -187,7 +193,7 @@ PipelineResult MediaPipeline::convert(const ConvertRequest& request, ProgressSin
                 sink = std::make_unique<WavWriter>(out);
             } else {
                 sink = std::make_unique<AacSink>(out, codec_socket_, request.bitrate_bps.value_or(kDefaultAacBitrate),
-                                                 source.length_us());
+                                                 source);
             }
             decode(source, codec_socket_, *sink, progress);
         }

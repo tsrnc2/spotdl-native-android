@@ -53,6 +53,11 @@ if(AUDIOCONV_BUILD_TESTS)
     add_executable(audioconv_fake tests/fake_main.cpp)
     target_link_libraries(audioconv_fake PRIVATE audioconv_core)
 
+    if(NOT ANDROID)
+        find_package(Threads REQUIRED)  # the tests' stand-in codec server
+        target_link_libraries(audioconv_tests PRIVATE Threads::Threads)
+    endif()
+
     if(ANDROID)
         target_link_options(audioconv_tests PRIVATE -static-libstdc++ -Wl,-z,max-page-size=16384)
         target_link_options(audioconv_fake PRIVATE -static-libstdc++ -Wl,-z,max-page-size=16384)

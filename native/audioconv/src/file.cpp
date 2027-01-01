@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <cstring>
 
@@ -24,6 +25,23 @@ void write_fully(int fd, const std::uint8_t* data, std::size_t size, std::uint64
         offset += static_cast<std::uint64_t>(n);
         size -= static_cast<std::size_t>(n);
     }
+}
+
+// The part file lies beside the output, so the rename stays on one file system.
+std::string part_path(const std::string& path) {
+    constexpr std::string_view kSuffix = ".part";
+    const std::size_t name = path.rfind('/') + 1;  // 0 without a '/'
+    const std::size_t length = path.size() - name;
+    // A name over the limit is left to fail in open(), before any work is done.
+    if (length + kSuffix.size() <= NAME_MAX || length > NAME_MAX) return path + std::string(kSuffix);
+    // FNV-1a: long names often differ only at the end, so cutting them could make two alike.
+    std::uint64_t hash = 0xcbf29ce484222325;
+    for (const char c : std::string_view(path).substr(name)) {
+        hash = (hash ^ static_cast<std::uint8_t>(c)) * 0x100000001b3;
+    }
+    char text[17];
+    std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(hash));
+    return path.substr(0, name) + "audioconv-" + text + std::string(kSuffix);
 }
 
 }  // namespace
@@ -61,7 +79,7 @@ Bytes InputFile::read(std::uint64_t offset, std::size_t size) const {
     return data;
 }
 
-OutputFile::OutputFile(std::string path) : path_(std::move(path)), part_path_(path_ + ".part") {
+OutputFile::OutputFile(std::string path) : path_(std::move(path)), part_path_(part_path(path_)) {
     fd_ = ::open(part_path_.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (fd_ < 0) throw ConvertError("cannot create the output file: " + reason());
     buffer_.reserve(kWriteBuffer);

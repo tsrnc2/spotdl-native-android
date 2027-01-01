@@ -39,7 +39,13 @@ struct AudioSource {
     std::int64_t length_us() const { return rescale(length, 1'000'000, timescale); }
     Bytes read_packet(std::size_t index) const { return file->read(packets[index].offset, packets[index].size); }
     std::uint32_t largest_packet() const;
+    // The most samples per channel a decoder can make of the packets that are really there.
+    std::int64_t most_frames() const;
 };
+
+// Durations and timescales come from the file and can claim anything. Both readers call this
+// before they calculate with them: it keeps every later rescale() inside 64 bits.
+void check_claimed_length(const AudioSource& source);
 
 // Recognises the file by content, not by name.
 AudioSource open_source(const std::string& path);

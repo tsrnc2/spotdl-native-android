@@ -8,7 +8,9 @@ import android.os.Bundle;
 import com.local.spotdlnative.AudioCodecServer;
 
 import java.io.BufferedReader;
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -16,6 +18,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -109,8 +112,25 @@ public class Main extends Activity {
                 "active " + during + ", then " + server.activeSessions());
         new File(converted, "broken.mp3.part").delete();
 
+        // The longest file name Android allows: 255 bytes.
+        char[] letters = new char[251];
+        Arrays.fill(letters, 'a');
+        File aac = new File(samples, "1-aac-44100-stereo.m4a");
+        File longest = new File(getFilesDir(), new String(letters) + ".mp3");
+        Result result = run(server.socketPath(), aac, longest, KINDS[0]);
+        good &= report(out, "longest file name", result.code == 0 && longest.delete(), "exit " + result.code);
+
+        // A file that claims far more audio than it holds.
+        File damaged = new File(getFilesDir(), "damaged.m4a");
+        claimLength(new File(samples, "6-aac-44100-no-edit-list.m4a"), damaged);
+        for (String[] kind : new String[][] {KINDS[0], KINDS[2], KINDS[4]}) {
+            result = run(server.socketPath(), damaged, broken, kind);
+            good &= report(out, "damaged length, " + kind[0],
+                    result.code == 1 && result.output.contains("100 hours") && !broken.exists(), result.output.trim());
+        }
+
         server.close();
-        Result result = run(server.socketPath(), song, broken, KINDS[0]);
+        result = run(server.socketPath(), song, broken, KINDS[0]);
         good &= report(out, "no server", result.code == 3 && !broken.exists(), result.output.trim());
         // The app's process can be replaced while its old socket file is still there.
         try (AudioCodecServer first = new AudioCodecServer(new File(getFilesDir(), "codec.sock"));
@@ -120,6 +140,22 @@ public class Main extends Activity {
             good &= report(out, "socket file is replaced", result.code == 0 && broken.delete(), "exit " + result.code);
         }
         return good;
+    }
+
+    /** Copies an m4a file with its packet duration ('stts' box) set to 2^31. */
+    private static void claimLength(File source, File target) throws IOException {
+        byte[] data = new byte[(int) source.length()];
+        try (DataInputStream in = new DataInputStream(new FileInputStream(source))) {
+            in.readFully(data);
+        }
+        int at = new String(data, StandardCharsets.ISO_8859_1).indexOf("stts");
+        if (at < 0) {
+            throw new IOException("no 'stts' box");
+        }
+        data[at + 16] = (byte) 0x80;
+        try (OutputStream out = new FileOutputStream(target)) {
+            out.write(data);
+        }
     }
 
     private static boolean report(PrintWriter out, String what, boolean ok, String detail) {

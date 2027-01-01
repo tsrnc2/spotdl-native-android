@@ -93,6 +93,28 @@ class ConvertTest(unittest.TestCase):
             cut.write_bytes(sample.read_bytes()[:-5000])
             self.assert_fails(1, "cut short", source=cut)
 
+    def test_damaged_lengths(self):
+        """Files that claim far more audio than they hold (before: a crash, and gigabytes of index)."""
+        damaged = self.work / "damaged.m4a"
+        # No edit list, which would state the true length beside the false one.
+        data = bytearray((self.samples / "6-aac-44100-no-edit-list.m4a").read_bytes())
+        duration = data.index(b"stts") + 16
+        for value, text in ((1 << 31, "100 hours"), (1024 | 1 << 24, "decoder stopped after")):
+            data[duration : duration + 4] = value.to_bytes(4, "big")
+            damaged.write_bytes(data)
+            for output_format in ("m4a", "mp3", "wav"):
+                self.assert_fails(1, text, source=damaged, output_format=output_format)
+
+    def test_longest_file_name(self):
+        for extension in ("m4a", "mp3", "wav"):
+            folder = self.work / f"long-{extension}"
+            folder.mkdir()
+            target = folder / ("é" * 125 + "a" + "." + extension)
+            self.assertEqual(len(os.fsencode(target.name)), 255)
+            ok, error = self.ffmpeg.convert(self.song, target, OPTIONS.audioconv, extension, "128k")
+            self.assertTrue(ok, error)
+            self.assertEqual(list(folder.iterdir()), [target])
+
     def test_killed_program_ends_its_sessions(self):
         target = self.work / "killed.mp3"
         process = subprocess.Popen(

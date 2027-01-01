@@ -118,9 +118,12 @@ The app always passes 128k, and spotDL then re-encodes m4a downloads instead of 
 bitrate is off). audioconv follows spotDL's arguments, as FFmpeg does.
 
 The output is written as `OUTPUT.part` and renamed when it is complete, so a failed or killed conversion never leaves
-a half file under the real name. A killed one leaves the `.part` file.
+a half file under the real name. A killed one leaves the `.part` file. Names of 251 to 255 bytes have no room for
+`.part`; the part file is then `audioconv-HASH.part` in the same folder.
 
-A decoder that stops early, or a download that is cut short, is an error and not a shorter track.
+A decoder that stops early, or a download that is cut short, is an error and not a shorter track. Lengths are only what
+the file claims: a track of 100 hours or more is refused, and room for the m4a index is limited by the packets that are
+really there.
 
 ## Build and test
 
@@ -134,7 +137,7 @@ ctest --test-dir build/audioconv --output-on-failure
 ```
 
 - `unit` runs `audioconv_tests`: the parser over spotDL's argument sets, the output lines, the exit codes, the
-  readers, writers and trims, and 9,000 damaged files.
+  readers, writers and trims, 9,000 damaged files through the readers and, on the host, 3,000 through the whole conversion.
 - `spotdl_contract` runs spotDL's own `is_ffmpeg_installed`, `get_ffmpeg_version` and `convert` (loaded
   unchanged from the app's vendored copy) against `audioconv` and against `audioconv_fake`.
 - `convert` converts seven synthetic downloads through spotDL's `convert()` and compares each file with FFmpeg's for

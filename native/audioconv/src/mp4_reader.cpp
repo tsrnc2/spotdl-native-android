@@ -1,5 +1,6 @@
 // Reads the AAC track of an MP4 file: plain files and the fragmented (DASH) files YouTube serves.
 #include <algorithm>
+#include <limits>
 #include <optional>
 
 #include "source.hpp"
@@ -346,13 +347,18 @@ private:
 
     void finish() {
         if (source_.packets.empty()) damaged("it holds no audio");
+        check_claimed_length(source_);
         const std::int64_t available = source_.total - source_.start_skip;
         if (available <= 0) damaged("the edit list skips the whole track");
         source_.length = available;
+        if (movie_timescale_ > std::numeric_limits<std::int32_t>::max()) damaged("movie timescale");
         if (edit_duration_ > 0 && movie_timescale_ > 0) {
             // The edit is counted in movie units, often milliseconds. It only
             // shortens the track when the difference is more than rounding.
-            const std::int64_t edit = rescale(edit_duration_, track_.timescale, movie_timescale_);
+            // An edit longer than the track changes nothing, so its size is capped before the
+            // multiplication, to at least a second more than the track.
+            const std::int64_t longest = (source_.total / track_.timescale + 1) * movie_timescale_ + movie_timescale_;
+            const std::int64_t edit = rescale(std::min(edit_duration_, longest), track_.timescale, movie_timescale_);
             const std::int64_t rounding = track_.timescale / movie_timescale_ + 1;
             if (edit + rounding < available) source_.length = edit;
         }

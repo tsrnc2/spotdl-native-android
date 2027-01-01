@@ -45,8 +45,9 @@ private:
     std::uint64_t size_ = 0;
 };
 
-// Writes OUTPUT.part and renames it to OUTPUT on commit(), so OUTPUT is never
-// a half-written file. Without commit() the part file is removed.
+// Writes a part file and renames it to OUTPUT on commit(), so OUTPUT is never
+// a half-written file. Without commit() the part file is removed. It is called
+// OUTPUT.part, or audioconv-HASH.part when OUTPUT's name leaves no room for that.
 class OutputFile {
 public:
     explicit OutputFile(std::string path);
@@ -95,7 +96,8 @@ inline void put_u64(Bytes& out, std::uint64_t v) { put_uint(out, v, 8); }
 void put_bytes(Bytes& out, ByteView data);
 void put_text(Bytes& out, std::string_view text);
 
-// value * to / from without overflow, rounded to nearest. All arguments >= 0, from > 0.
+// value * to / from, rounded to nearest, without calculating value * to. All arguments >= 0, from > 0.
+// The result and from * to must fit 63 bits; check_claimed_length() sees to that for input files.
 std::int64_t rescale(std::int64_t value, std::int64_t to, std::int64_t from);
 
 }  // namespace audioconv
