@@ -4,7 +4,7 @@ Test only. It loads the app's vendored spotdl/utils/ffmpeg.py unchanged (and
 the real to_ms from formatter.py) and calls is_ffmpeg_installed,
 get_ffmpeg_version and convert with:
 
-  --audioconv  the shipped program (no codec backend in this step)
+  --audioconv  the shipped program (input that is not audio, so nothing converts)
   --fake       audioconv_fake: same command-line front end, pipeline replaced
                by one that only reports progress
 
@@ -108,11 +108,12 @@ class ContractTest(unittest.TestCase):
                 ok, error = FFMPEG.convert(source, target, OPTIONS.fake, output_format, bitrate)
                 self.assertTrue(ok, error)
                 # The shipped program accepts the same arguments (exit 3 = accepted,
-                # no codec backend), and must not report success.
+                # but not convertible: the input is not audio, or the format is
+                # not built yet) and must not report success.
                 ok, error = FFMPEG.convert(source, target, OPTIONS.audioconv, output_format, bitrate)
                 self.assertFalse(ok)
                 self.assertEqual(error["return_code"], 3, error)
-                self.assertIn("no codec backend", error["error"])
+                self.assertRegex(error["error"], "neither an MP4|cannot write this format yet|m4a needs a bitrate")
                 count += 1
         self.assertEqual(count, len(FORMATS) * len(INPUT_EXTENSIONS) * len(BITRATES))
 

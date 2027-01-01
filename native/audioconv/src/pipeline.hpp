@@ -1,8 +1,7 @@
 // audioconv: the seam between the command line and the audio work.
 //
-// Step 02 (this code) owns everything on the command-line side. Steps 03 and
-// 04 implement Pipeline: read decoded PCM from the app's Java decoder, encode,
-// write the output file.
+// The command-line side is in app.cpp, cli.cpp and progress.cpp. Pipeline does
+// the conversion; the shipped program uses MediaPipeline (media_pipeline.hpp).
 #pragma once
 
 #include <string>
@@ -38,13 +37,6 @@ public:
 
     // Short text for the `-version` output, e.g. "none".
     virtual std::string codecs() const = 0;
-};
-
-// The pipeline of a build without codecs: refuses every conversion.
-class UnavailablePipeline final : public Pipeline {
-public:
-    PipelineResult convert(const ConvertRequest& request, ProgressSink& progress) override;
-    std::string codecs() const override;
 };
 
 }  // namespace audioconv
