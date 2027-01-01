@@ -1,0 +1,82 @@
+name: audioconv
+on:
+  push:
+    paths:
+      - "native/audioconv/**"
+      - ".github/workflows/audioconv.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: audioconv-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash  # GitHub runs this one with -e and pipefail
+
+jobs:
+  host:
+    name: host (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: clang, cxx: clang++, type: Release, flags: "" }
+          - { name: gcc, cxx: g++, type: Release, flags: "" }
+          - { name: sanitizers, cxx: clang++, type: Debug, flags: "-fsanitize=address,undefined -fno-sanitize-recover=all" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ${{ matrix.cxx }} --version
+      - run: >
+          cmake -S native/audioconv -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.type }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+      - run: cmake --build build -j --verbose
+      - run: ctest --test-dir build --verbose --output-on-failure | tee ctest.log
+      # CMake leaves spotdl_contract out when it finds no Python; that must not pass unseen.
+      - run: |
+          grep -E 'Test +#1: unit \.+ +Passed ' ctest.log
+          grep -E 'Test +#2: spotdl_contract \.+ +Passed ' ctest.log
+
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      x86_64_sums: ${{ steps.sums.outputs.x86_64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: native/audioconv/ci/android-check.sh build arm64-v8a out/arm64-v8a
+      - run: native/audioconv/ci/android-check.sh build x86_64 out/x86_64
+      - id: sums
+        run: |
+          (cd out && sha256sum */* | tee SHA256SUMS)
+          echo "x86_64=$(cd out/x86_64 && sha256sum * | base64 -w0)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audioconv-android
+          path: out
+          if-no-files-found: error
+
+  android-emulator:
+    needs: android-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["android-24;default", "android-36;default"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Built again here, then required to be byte-identical to the uploaded files.
+      - run: native/audioconv/ci/android-check.sh build x86_64 out/x86_64
+      - run: base64 -d <<<"$SUMS" | (cd out/x86_64 && sha256sum --strict -c -)
+        env:
+          SUMS: ${{ needs.android-build.outputs.x86_64_sums }}
+      - run: native/audioconv/ci/android-check.sh emulate "system-images;${{ matrix.image }};x86_64" out/x86_64
