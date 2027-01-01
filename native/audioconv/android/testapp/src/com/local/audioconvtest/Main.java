@@ -124,9 +124,10 @@ public class Main extends Activity {
         File damaged = new File(getFilesDir(), "damaged.m4a");
         claimLength(new File(samples, "6-aac-44100-no-edit-list.m4a"), damaged);
         for (String[] kind : new String[][] {KINDS[0], KINDS[2], KINDS[4]}) {
-            result = run(server.socketPath(), damaged, broken, kind);
+            File target = new File(converted, "damaged-" + kind[0]);
+            result = run(server.socketPath(), damaged, target, kind);
             good &= report(out, "damaged length, " + kind[0],
-                    result.code == 1 && result.output.contains("100 hours") && !broken.exists(), result.output.trim());
+                    result.code == 1 && result.output.contains("100 hours") && !target.exists(), result.output.trim());
         }
 
         server.close();
