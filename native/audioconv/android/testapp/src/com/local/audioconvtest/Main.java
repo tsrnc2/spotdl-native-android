@@ -24,12 +24,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Test only, never part of the app. "convert" starts libaudioconv.so the way spotDL starts FFmpeg,
  * with the real codec server in this process. "play" plays files with the system's MediaPlayer.
  */
 public class Main extends Activity {
+    private static final AtomicBoolean STARTED = new AtomicBoolean();
     private static final String[][] KINDS = {
             {"128k.mp3", "-codec:a", "libmp3lame", "-b:a", "128k"},
             {"vbr5.mp3", "-codec:a", "libmp3lame", "-q:a", "5"},
@@ -41,6 +43,11 @@ public class Main extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Android may create the screen again, for example when a setting changes during
+        // start-up. A second run would write the same files as the first.
+        if (!STARTED.compareAndSet(false, true)) {
+            return;
+        }
         String mode = getIntent().getStringExtra("mode");
         new Thread(() -> work(mode)).start();
     }
