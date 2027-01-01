@@ -171,6 +171,21 @@ app() { # MODE
   fi
 }
 
+# Copies a file of the test app and compares checksums, so that bytes lost on the way from the
+# emulator are not taken for a fault in the conversion, or the other way round.
+fetch() { # DEVICE_FILE HOST_FILE
+  local sum size try
+  sum=$(timeout 60 "$adb" shell run-as "$pkg" md5sum "$1" | tr -d '\r' | cut -d' ' -f1)
+  size=$(timeout 20 "$adb" shell run-as "$pkg" stat -c %s "$1" | tr -d '\r')
+  [[ $sum =~ ^[0-9a-f]{32}$ ]] || die "no checksum for $1: $sum"
+  for try in 1 2 3; do
+    timeout 60 "$adb" exec-out run-as "$pkg" cat "$1" >"$2" || true
+    [ "$(md5sum <"$2" | cut -d' ' -f1)" = "$sum" ] && return
+    echo "copy $try of $1 is damaged: $(stat -c %s "$2") of $size bytes arrived"
+  done
+  die "could not copy $1 unchanged"
+}
+
 convert() {
   local image=$1 apk=$2 samples=$3 here file
   out_dir=$4 pkg=com.local.audioconvtest adb=$ANDROID_HOME/platform-tools/adb failed=0
@@ -181,7 +196,7 @@ convert() {
   for _ in 1 2 3 4 5; do timeout 120 "$adb" install -r "$apk" && break; sleep 5; done
   app convert
   for file in $(timeout 20 "$adb" shell run-as "$pkg" ls files/converted | tr -d '\r'); do
-    timeout 60 "$adb" exec-out run-as "$pkg" cat "files/converted/$file" >"$out_dir/converted/$file"
+    fetch "files/converted/$file" "$out_dir/converted/$file"
   done
   python3 -I "$here/tests/compare.py" "$samples" "$out_dir/converted" --tagged "$out_dir/tagged" \
     --spotdl-utils "$here/../../app/src/main/python/spotdl/utils" | tee "$out_dir/compare.md" || failed=1
