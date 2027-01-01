@@ -1,8 +1,7 @@
-#include <dlfcn.h>
-
 #include <algorithm>
 #include <iterator>
 
+#include "library.hpp"
 #include "writers.hpp"
 
 namespace audioconv {
@@ -28,39 +27,22 @@ struct LameApi {
     std::size_t (*lametag_frame)(Handle, unsigned char*, std::size_t);
 
     LameApi() {
-#ifdef __ANDROID__
-        const char* name = "libmp3lame.so";
-#else
-        const char* name = "libmp3lame.so.0";
-#endif
-        void* library = ::dlopen(name, RTLD_NOW | RTLD_LOCAL);
-        if (!library) {
-            const char* why = ::dlerror();
-            throw ConvertError(std::string("cannot load the MP3 encoder: ") + (why ? why : name),
-                               ExitCode::NotAvailable);
-        }
-        load(library, init, "lame_init");
-        load(library, close, "lame_close");
-        load(library, set_in_samplerate, "lame_set_in_samplerate");
-        load(library, set_out_samplerate, "lame_set_out_samplerate");
-        load(library, set_num_channels, "lame_set_num_channels");
-        load(library, set_mode, "lame_set_mode");
-        load(library, set_brate, "lame_set_brate");
-        load(library, set_vbr, "lame_set_VBR");
-        load(library, set_vbr_quality, "lame_set_VBR_quality");
-        load(library, set_write_vbr_tag, "lame_set_bWriteVbrTag");
-        load(library, init_params, "lame_init_params");
-        load(library, encode_interleaved, "lame_encode_buffer_interleaved");
-        load(library, encode, "lame_encode_buffer");
-        load(library, flush, "lame_encode_flush");
-        load(library, lametag_frame, "lame_get_lametag_frame");
-    }
-
-private:
-    template <typename Function>
-    static void load(void* library, Function& function, const char* name) {
-        function = reinterpret_cast<Function>(::dlsym(library, name));
-        if (!function) throw ConvertError(std::string("the MP3 encoder has no ") + name, ExitCode::NotAvailable);
+        const Library library("the MP3 encoder", "libmp3lame.so", "libmp3lame.so.0");
+        library.load(init, "lame_init");
+        library.load(close, "lame_close");
+        library.load(set_in_samplerate, "lame_set_in_samplerate");
+        library.load(set_out_samplerate, "lame_set_out_samplerate");
+        library.load(set_num_channels, "lame_set_num_channels");
+        library.load(set_mode, "lame_set_mode");
+        library.load(set_brate, "lame_set_brate");
+        library.load(set_vbr, "lame_set_VBR");
+        library.load(set_vbr_quality, "lame_set_VBR_quality");
+        library.load(set_write_vbr_tag, "lame_set_bWriteVbrTag");
+        library.load(init_params, "lame_init_params");
+        library.load(encode_interleaved, "lame_encode_buffer_interleaved");
+        library.load(encode, "lame_encode_buffer");
+        library.load(flush, "lame_encode_flush");
+        library.load(lametag_frame, "lame_get_lametag_frame");
     }
 };
 

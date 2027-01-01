@@ -23,6 +23,7 @@
 
 #include "check.hpp"
 #include "media_pipeline.hpp"
+#include "ogg_pages.hpp"
 #include "source.hpp"
 #include "writers.hpp"
 
@@ -354,6 +355,71 @@ TEST(damaged_files_never_read_outside_the_file) {
     }
 }
 
+namespace {
+
+struct NoProgress final : ProgressSink {
+    void begin(std::int64_t) override {}
+    void advance(std::int64_t) override {}
+};
+
+struct Copied {
+    PipelineResult result;
+    OggPages ogg;
+};
+Copied copy_to_opus(const Bytes& webm) {
+    TempPath in, out;
+    store(in.path, webm);
+    ConvertRequest request;
+    request.input = in.path;
+    request.output = out.path;
+    request.container = Container::Opus;
+    NoProgress progress;
+    Copied copied{MediaPipeline("").convert(request, progress), {}};
+    if (copied.result.code == ExitCode::Ok) copied.ogg = read_ogg(slurp(out.path));
+    return copied;
+}
+
+}  // namespace
+
+TEST(opus_copy_keeps_packets_and_trims) {
+    // The cut at the end: none, within the last packet, all of it but a sample, and 45 packets long.
+    for (const std::uint32_t discard_ns : {0u, 13'500'000u, 19'979'166u, 900'000'000u}) {
+        const Copied copied = copy_to_opus(make_webm(120, discard_ns, false));
+        CHECK_EQ(copied.result.message, "");
+        CHECK_EQ(copied.ogg.problem, "");
+        const auto& packets = copied.ogg.packets;
+        const std::size_t kept = discard_ns == 900'000'000 ? 75 : 120;  // packets past the end are left out
+        CHECK_EQ(packets.size(), 2 + kept);
+        for (std::size_t i = 2; i < packets.size(); ++i) {
+            CHECK(packets[i] == (Bytes{0xFC, static_cast<std::uint8_t>(i - 2), 1, 2}));
+        }
+        const std::string head(packets[0].begin(), packets[0].begin() + 8), tags(packets[1].begin(), packets[1].begin() + 8);
+        CHECK_EQ(head + tags, "OpusHeadOpusTags");
+        CHECK_EQ(packets[0].size(), 19u);
+        CHECK_EQ(copied.ogg.pages.back().granule, 120 * 960 - rescale(discard_ns, 48000, 1'000'000'000));
+        for (std::size_t i = 0; i + 1 < copied.ogg.pages.size(); ++i) {
+            const auto& page = copied.ogg.pages[i];
+            CHECK_EQ(page.granule, i < 2 ? 0 : static_cast<std::int64_t>(page.packets_ended - 2) * 960);
+        }
+    }
+}
+
+TEST(opus_copy_refuses_what_it_cannot_place) {
+    const auto with_packet_start = [](std::uint8_t toc, std::uint8_t count) {
+        Bytes file = make_webm(50, 0, false);
+        const Bytes block = {0x81, 0, 0, 0, 0xFC, 7};
+        const auto found = std::search(file.begin(), file.end(), block.begin(), block.end());
+        found[4] = toc;
+        found[5] = count;
+        return copy_to_opus(file).result.message;
+    };
+    CHECK_EQ(with_packet_start(0xFC, 7), "");
+    CHECK(contains(with_packet_start(0xFF, 0), "Opus packet"));   // no frames
+    CHECK(contains(with_packet_start(0xFF, 7), "Opus packet"));   // 140 ms
+    CHECK_EQ(with_packet_start(0xFF, 6), "");                     // 120 ms, the limit
+    CHECK(contains(copy_to_opus(make_m4a(100'000)).result.message, "the input is AAC"));
+}
+
 #ifndef __ANDROID__  // The shell user of the Android tests may not create sockets in its directory.
 
 namespace {
@@ -449,13 +515,10 @@ private:
     void (*handler_)(int) = nullptr;
 };
 
-struct NoProgress final : ProgressSink {
-    void begin(std::int64_t) override {}
-    void advance(std::int64_t) override {}
-};
-
 const std::pair<Codec, Container> kOutputs[] = {
-    {Codec::PcmS16le, Container::Wav}, {Codec::Aac, Container::M4a}, {Codec::Copy, Container::M4a}};
+    {Codec::PcmS16le, Container::Wav}, {Codec::Aac, Container::M4a},   {Codec::Copy, Container::M4a},
+    {Codec::Copy, Container::Opus},    {Codec::Opus, Container::Opus}, {Codec::Vorbis, Container::Ogg},
+    {Codec::Flac, Container::Flac}};
 
 PipelineResult convert(const Bytes& data, std::pair<Codec, Container> to, const SilentCodecs& codecs) {
     TempPath in, out;
@@ -470,6 +533,9 @@ PipelineResult convert(const Bytes& data, std::pair<Codec, Container> to, const 
     const PipelineResult result = MediaPipeline(codecs.path()).convert(request, progress);
     CHECK_EQ(::access(out.path.c_str(), F_OK) == 0, result.code == ExitCode::Ok);
     CHECK(::access((out.path + ".part").c_str(), F_OK) != 0);
+    if (result.code == ExitCode::Ok && (to.second == Container::Opus || to.second == Container::Ogg)) {
+        CHECK_EQ(read_ogg(slurp(out.path)).problem, "");
+    }
     return result;
 }
 
@@ -478,8 +544,8 @@ PipelineResult convert(const Bytes& data, std::pair<Codec, Container> to, const 
 TEST(whole_conversions_with_silent_codecs) {
     const SilentCodecs codecs;
     for (const auto& to : kOutputs) {
-        CHECK_EQ(convert(make_m4a(100'000), to, codecs).message, "");
-        if (to.first != Codec::Copy) CHECK_EQ(convert(make_webm(50, 0, false), to, codecs).message, "");
+        if (to.second != Container::Opus || to.first != Codec::Copy) CHECK_EQ(convert(make_m4a(100'000), to, codecs).message, "");
+        if (to.second != Container::M4a || to.first != Codec::Copy) CHECK_EQ(convert(make_webm(50, 0, false), to, codecs).message, "");
     }
 }
 
@@ -505,7 +571,7 @@ TEST(damaged_files_through_the_whole_conversion) {
         static constexpr std::uint32_t kValues[] = {0,          1,          2,          0xFFFF,    0x4000000,
                                                     0x40000000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF};
         const std::size_t structure = std::min<std::size_t>(good.size(), 1700) - 4;
-        for (int round = 0; round < 1500; ++round) {
+        for (int round = 0; round < 2100; ++round) {
             Bytes bad = good;
             if (good[4] == 'f' && round % 4 < 2) {
                 set_edit_duration(bad, 0);  // no true length beside a damaged one
@@ -520,7 +586,7 @@ TEST(damaged_files_through_the_whole_conversion) {
                     for (std::size_t k = 0; k < 4; ++k) bad[at + k] = static_cast<std::uint8_t>(value >> (24 - 8 * k));
                 }
             }
-            const PipelineResult result = convert(bad, kOutputs[round % 3], codecs);
+            const PipelineResult result = convert(bad, kOutputs[round % std::size(kOutputs)], codecs);
             CHECK(!contains(result.message, "cannot write"));
         }
     }

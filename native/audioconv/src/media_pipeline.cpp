@@ -155,6 +155,38 @@ void decode(const AudioSource& source, const std::string& socket, PcmSink& sink,
     sink.finish();
 }
 
+void copy_opus(const AudioSource& source, OutputFile& out, std::uint32_t serial, ProgressSink& progress) {
+    if (source.codec != SourceCodec::Opus) {
+        throw ConvertError("only Opus can be copied into an opus file, and the input is AAC", ExitCode::NotAvailable);
+    }
+    OggWriter ogg(out, serial, source.timescale);
+    ogg.add(opus_head(source.config), 0);
+    ogg.end_page();
+    ogg.add(opus_tags(), 0);
+    ogg.end_page();
+    // Positions count from the first packet on, start samples included. Players cut what lies past the last one.
+    const std::int64_t end = source.start_skip + source.length;
+    std::int64_t at = 0;
+    for (std::size_t i = 0; i < source.packets.size() && at < end; ++i) {
+        const Packet& packet = source.packets[i];
+        // Opus allows 2.5 to 120 ms. Anything else would make every later position wrong.
+        if (packet.duration == 0 || packet.duration > 5760) throw ConvertError("the input file is damaged: Opus packet");
+        at += packet.duration;
+        ogg.add(source.read_packet(i), std::min(at, end));
+        progress.advance(rescale(std::clamp<std::int64_t>(at - source.start_skip, 0, source.length), 1'000'000, source.timescale));
+    }
+    ogg.finish();
+}
+
+// Ogg streams that may be joined into one file need different numbers. The same input gives the same one.
+std::uint32_t ogg_serial(const AudioSource& source) {
+    Bytes identity;
+    put_u64(identity, source.file->size());
+    put_u64(identity, source.packets.size());
+    put_u64(identity, static_cast<std::uint64_t>(source.length));
+    return ogg_crc(identity);
+}
+
 }  // namespace
 
 Samples Trimmer::cut(Samples samples) {
@@ -172,30 +204,35 @@ PipelineResult MediaPipeline::convert(const ConvertRequest& request, ProgressSin
                                                           std::string(to_string(request.codec)) + " into ." +
                                                           std::string(to_string(request.container)) + ")"};
     };
-    const bool copy = request.codec == Codec::Copy && request.container == Container::M4a;
-    const bool encode =
-        request.codec == Codec::Mp3 || request.codec == Codec::Aac || request.codec == Codec::PcmS16le;
-    if (!copy && !encode) return refuse("this build cannot write this format yet");
     if (request.codec == Codec::Aac && request.quality) return refuse("m4a needs a bitrate, not '-q:a'");
+    if (request.codec == Codec::Opus && request.quality) return refuse("opus needs a bitrate, not '-q:a'");
     if (request.input.find("://") != std::string::npos) return refuse("the input must be a local file");
 
     try {
         const AudioSource source = open_source(request.input);
         OutputFile out(request.output);
         progress.begin(source.length_us());
-        if (copy) {
-            copy_m4a(source, out, progress);
-        } else {
-            std::unique_ptr<PcmSink> sink;
-            if (request.codec == Codec::Mp3) {
-                sink = std::make_unique<Mp3Writer>(out, request.bitrate_bps, request.quality);
-            } else if (request.codec == Codec::PcmS16le) {
-                sink = std::make_unique<WavWriter>(out);
-            } else {
+        std::unique_ptr<PcmSink> sink;
+        switch (request.codec) {
+            case Codec::Copy: break;
+            case Codec::Mp3: sink = std::make_unique<Mp3Writer>(out, request.bitrate_bps, request.quality); break;
+            case Codec::PcmS16le: sink = std::make_unique<WavWriter>(out); break;
+            case Codec::Flac: sink = std::make_unique<FlacWriter>(out); break;
+            case Codec::Opus: sink = std::make_unique<OpusWriter>(out, ogg_serial(source), request.bitrate_bps); break;
+            case Codec::Vorbis:
+                sink = std::make_unique<VorbisWriter>(out, ogg_serial(source), request.bitrate_bps, request.quality);
+                break;
+            case Codec::Aac:
                 sink = std::make_unique<AacSink>(out, codec_socket_, request.bitrate_bps.value_or(kDefaultAacBitrate),
                                                  source);
-            }
+                break;
+        }
+        if (sink) {
             decode(source, codec_socket_, *sink, progress);
+        } else if (request.container == Container::Opus) {
+            copy_opus(source, out, ogg_serial(source), progress);
+        } else {
+            copy_m4a(source, out, progress);
         }
         out.commit();
     } catch (const ConvertError& error) {
@@ -204,6 +241,8 @@ PipelineResult MediaPipeline::convert(const ConvertRequest& request, ProgressSin
     return {};
 }
 
-std::string MediaPipeline::codecs() const { return "mp3 (LAME), m4a (copy, or Android's AAC encoder), wav"; }
+std::string MediaPipeline::codecs() const {
+    return "mp3 (LAME), m4a (copy, or Android's AAC encoder), opus (copy, or libopus), ogg (libvorbis), flac, wav";
+}
 
 }  // namespace audioconv

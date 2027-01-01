@@ -141,6 +141,10 @@ void put_uint(Bytes& out, std::uint64_t value, std::size_t bytes) {
     for (std::size_t i = bytes; i-- > 0;) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
 }
 
+void put_le(Bytes& out, std::uint64_t value, std::size_t bytes) {
+    for (std::size_t i = 0; i < bytes; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+}
+
 void put_bytes(Bytes& out, ByteView data) { out.insert(out.end(), data.begin(), data.end()); }
 
 void put_text(Bytes& out, std::string_view text) { out.insert(out.end(), text.begin(), text.end()); }

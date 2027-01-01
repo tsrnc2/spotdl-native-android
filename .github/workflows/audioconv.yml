@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - run: ${{ matrix.cxx }} --version
-      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg libmp3lame0 >/dev/null && ffmpeg -version | head -1
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg flac libmp3lame0 libopus0 libvorbisenc2 >/dev/null && ffmpeg -version | head -1
       - run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy==2.3.5 mutagen==1.48.1
       - run: >
           cmake -S native/audioconv -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
@@ -86,11 +86,11 @@ jobs:
       - run: native/audioconv/ci/android-check.sh emulate "system-images;${{ matrix.image }};x86_64" out/x86_64
 
   # The conversions themselves, with the real codec server, on the versions step 01 tried.
-  # The arm64 row runs the phone's own machine code and the app's own LAME through the
-  # emulator's translation; the other rows use an x86_64 LAME built from source.
+  # The arm64 row runs the phone's own machine code and the app's own encoders through the
+  # emulator's translation; the other rows use x86_64 ones built from source.
   android-convert:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -105,16 +105,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null && ffmpeg -version | head -1
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg flac >/dev/null && ffmpeg -version | head -1
       - run: |
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy==2.3.5 mutagen==1.48.1
           echo "$RUNNER_TEMP/venv/bin" >>"$GITHUB_PATH"
       - run: native/audioconv/tests/samples.sh "$RUNNER_TEMP/samples"
       - run: native/audioconv/ci/android-check.sh build ${{ matrix.abi }} out/${{ matrix.abi }}
       - if: matrix.abi == 'x86_64'
-        run: native/audioconv/ci/build-lame.sh out/x86_64
+        run: native/audioconv/ci/build-encoders.sh out/x86_64
       - if: matrix.abi == 'arm64-v8a'
-        run: cp app/src/main/jniLibs-pruned/arm64-v8a/libmp3lame.so out/arm64-v8a/
+        run: cp app/src/main/jniLibs-pruned/arm64-v8a/lib{mp3lame,ogg,opus,vorbis,vorbisenc}.so out/arm64-v8a/
       - run: native/audioconv/android/testapp/build.sh ${{ matrix.abi }} out/${{ matrix.abi }} "$RUNNER_TEMP/samples" out/test.apk
       - run: >
           native/audioconv/ci/android-check.sh convert "system-images;${{ matrix.image }};x86_64"

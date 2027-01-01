@@ -4,11 +4,12 @@ usage: compare.py SAMPLES CONVERTED [--tagged DIR --spotdl-utils DIR]
 
 CONVERTED holds SAMPLE__KIND.EXT files (kinds below). With --tagged, spotDL's own
 embed_metadata puts tags and a cover on copies of them, and they are checked again.
-Needs ffmpeg, numpy and, for the tags, mutagen.
+Needs ffmpeg, numpy and, for the tags, mutagen. Uses the FLAC project's own decoder if it is installed.
 """
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import shutil
 import subprocess
@@ -18,6 +19,9 @@ from pathlib import Path
 
 import numpy
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ogg_check  # noqa: E402
+
 # Kind: extension and the arguments spotDL gives for it.
 KINDS = {
     "128k": ("mp3", ["-codec:a", "libmp3lame", "-b:a", "128k"]),
@@ -25,12 +29,21 @@ KINDS = {
     "aac": ("m4a", ["-codec:a", "aac", "-b:a", "128k"]),
     "copy": ("m4a", ["-vn", "-c:a", "copy"]),
     "pcm": ("wav", ["-codec:a", "pcm_s16le"]),
+    "opus": ("opus", ["-c:a", "libopus", "-b:a", "128k"]),
+    "stream": ("opus", ["-vn", "-c:a", "copy"]),
+    "vorbis": ("ogg", ["-codec:a", "libvorbis", "-b:a", "128k"]),
+    "vorbis5": ("ogg", ["-codec:a", "libvorbis", "-q:a", "5"]),
+    "flac": ("flac", ["-codec:a", "flac", "-sample_fmt", "s16"]),
 }
+# spotDL copies m4a to m4a if no bitrate is set, and always copies webm to opus instead of encoding it.
+ONLY_FOR = {"copy": ".m4a", "opus": ".m4a", "stream": ".webm"}
+# FFmpeg fails where 128k is more than Vorbis allows; audioconv takes the highest bitrate that works.
+FFMPEG_INSTEAD = {("3-aac-22050-mono.m4a", "vorbis"): ["-codec:a", "libvorbis", "-b:a", "80k"]}
 MAX_DIFFERENCE = 0.050  # seconds, from the board task
 
 
 def kinds_for(sample: Path) -> list:
-    return [kind for kind in KINDS if kind != "copy" or sample.suffix == ".m4a"]
+    return [kind for kind in KINDS if ONLY_FOR.get(kind, sample.suffix) == sample.suffix]
 
 
 def run(*command) -> bytes:
@@ -48,9 +61,9 @@ def probe(path: Path) -> dict:
     }
 
 
-def decoder(sample: Path) -> list:
+def decoder(path: Path) -> list:
     # Android's Opus decoder is libopus; FFmpeg's built-in one sounds slightly different.
-    return ["-c:a", "libopus"] if sample.suffix == ".webm" else []
+    return ["-c:a", "libopus"] if path.suffix in (".webm", ".opus") else []
 
 
 def pcm(path: Path, rate: int, channels: int, options=()) -> numpy.ndarray:
@@ -61,7 +74,8 @@ def pcm(path: Path, rate: int, channels: int, options=()) -> numpy.ndarray:
 
 def packets(path: Path) -> list:
     text = run("ffmpeg", "-nostdin", "-v", "error", "-i", path, "-map", "0:a", "-c", "copy", "-f", "framemd5", "-").decode()
-    return [line.split(",")[-1].strip() for line in text.splitlines() if not line.startswith("#")]
+    # Column 5 is the packet; trims that the file states for it follow.
+    return [line.split(",")[5].strip() for line in text.splitlines() if not line.startswith("#")]
 
 
 def offset_and_match(reference: numpy.ndarray, other: numpy.ndarray) -> tuple:
@@ -86,17 +100,32 @@ def index_before_audio(path: Path) -> bool:
     return at == len(data) and order.index(b"moov") < order.index(b"mdat")
 
 
+def flac_problems(path: Path, wav: Path, reference: Path) -> list:
+    """FLAC must hold exactly the samples of audioconv's own wav file."""
+    exact = run("ffmpeg", "-nostdin", "-v", "error", "-i", path, "-f", "s16le", "-")
+    problems = []
+    if exact != run("ffmpeg", "-nostdin", "-v", "error", "-i", wav, "-f", "s16le", "-"):
+        problems.append("samples are not those of the wav file")
+    if path.read_bytes()[26:42] != hashlib.md5(exact).digest():
+        problems.append("MD5")
+    if shutil.which("flac") and subprocess.run(["flac", "-t", "-s", "-w", path]).returncode:
+        problems.append("the reference decoder refuses it")
+    if path.stat().st_size > 1.05 * reference.stat().st_size:
+        problems.append("larger than FFmpeg's")
+    return problems
+
+
 def check(sample: Path, kind: str, converted: Path, scratch: Path) -> tuple:
     extension, arguments = KINDS[kind]
     ours, theirs = converted / f"{sample.name}__{kind}.{extension}", scratch / f"{sample.name}__{kind}.{extension}"
     if not ours.exists():
         return f"| {sample.name} | {kind} | - | - | - | - | - | FAIL: no file |", False
-    run("ffmpeg", "-nostdin", "-y", "-v", "error", *decoder(sample), "-i", sample, "-movflags", "+faststart", *arguments,
-        theirs)
+    run("ffmpeg", "-nostdin", "-y", "-v", "error", *decoder(sample), "-i", sample, "-movflags", "+faststart",
+        *FFMPEG_INSTEAD.get((sample.name, kind), arguments), theirs)
     a, b = probe(ours), probe(theirs)
     source = pcm(sample, b["rate"], b["channels"], decoder(sample))
-    our_late, our_match = offset_and_match(source, pcm(ours, b["rate"], b["channels"]))
-    late, match = offset_and_match(source, pcm(theirs, b["rate"], b["channels"]))
+    our_late, our_match = offset_and_match(source, pcm(ours, b["rate"], b["channels"], decoder(ours)))
+    late, match = offset_and_match(source, pcm(theirs, b["rate"], b["channels"], decoder(theirs)))
     problems = []
     if (a["codec"], a["rate"], a["channels"]) != (b["codec"], b["rate"], b["channels"]):
         problems.append(f"format {a} instead of {b}")
@@ -110,7 +139,11 @@ def check(sample: Path, kind: str, converted: Path, scratch: Path) -> tuple:
         problems.append("sound differs from the source")
     if extension == "m4a" and not index_before_audio(ours):
         problems.append("index after audio")
-    if kind == "copy" and packets(ours) != packets(sample):
+    if extension in ("ogg", "opus"):
+        problems += ogg_check.check(ours)[:3]
+    if extension == "flac":
+        problems += flac_problems(ours, converted / f"{sample.name}__pcm.wav", theirs)
+    if kind in ("copy", "stream") and packets(ours) != packets(sample):
         problems.append("packets are not identical")
     row = (f"| {sample.name} | {kind}.{extension} | {a['seconds']:.3f} | {b['seconds']:.3f} | "
            f"{(a['seconds'] - b['seconds']) * 1000:+.1f} ms | {our_late:+d} ({late:+d}) | {our_match:.4f} ({match:.4f}) | "
@@ -128,6 +161,8 @@ def tag_check(path: Path, tagged: Path, embed) -> str:
         problems.append("length changed")
     if packets(copy) != packets(path):
         problems.append("audio changed")
+    if copy.suffix in (".ogg", ".opus"):
+        problems += ogg_check.check(copy)[:3]
     return ", ".join(problems)
 
 
@@ -153,7 +188,6 @@ def main() -> int:
         good &= passed
     print(f"\n{sum(passed for _, passed in rows)} of {len(rows)} files match FFmpeg's.")
     if options.tagged:
-        sys.path.insert(0, str(Path(__file__).parent))
         from spotdl_tags import embedder
 
         embed = embedder(options.spotdl_utils)

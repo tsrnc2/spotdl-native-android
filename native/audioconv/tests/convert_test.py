@@ -24,7 +24,9 @@ from compare import KINDS, kinds_for  # noqa: E402
 from spotdl_contract_test import load_spotdl_ffmpeg  # noqa: E402
 
 OPTIONS = None
-BITRATES = {"128k": "128k", "vbr5": "5", "aac": "128k", "copy": None, "pcm": "128k"}  # what spotDL is set to
+# What spotDL is set to.
+BITRATES = {"128k": "128k", "vbr5": "5", "aac": "128k", "copy": None, "pcm": "128k", "opus": "128k", "stream": "128k",
+            "vorbis": "128k", "vorbis5": "5", "flac": "128k"}
 
 
 class ConvertTest(unittest.TestCase):
@@ -82,7 +84,8 @@ class ConvertTest(unittest.TestCase):
     def test_codec_failures(self):
         os.environ["AUDIOCONV_TEST_FAULT"] = "short"
         self.assert_fails(1, "decoder stopped after")
-        self.assert_fails(1, "decoder stopped after", output_format="m4a")
+        for output_format in ("m4a", "opus", "ogg", "flac"):
+            self.assert_fails(1, "decoder stopped after", output_format=output_format)
         os.environ["AUDIOCONV_TEST_FAULT"] = "error"
         self.assert_fails(1, "decoder failed: requested by the test")
 
@@ -92,6 +95,7 @@ class ConvertTest(unittest.TestCase):
             cut = self.work / ("cut" + sample.suffix)
             cut.write_bytes(sample.read_bytes()[:-5000])
             self.assert_fails(1, "cut short", source=cut)
+            self.assert_fails(1, "cut short", source=cut, output_format="opus")
 
     def test_damaged_lengths(self):
         """Files that claim far more audio than they hold (before: a crash, and gigabytes of index)."""
@@ -102,14 +106,14 @@ class ConvertTest(unittest.TestCase):
         for value, text in ((1 << 31, "100 hours"), (1024 | 1 << 24, "decoder stopped after")):
             data[duration : duration + 4] = value.to_bytes(4, "big")
             damaged.write_bytes(data)
-            for output_format in ("m4a", "mp3", "wav"):
+            for output_format in ("m4a", "mp3", "wav", "opus", "ogg", "flac"):
                 self.assert_fails(1, text, source=damaged, output_format=output_format)
 
     def test_longest_file_name(self):
-        for extension in ("m4a", "mp3", "wav"):
+        for extension in ("m4a", "mp3", "wav", "ogg", "opus", "flac"):
             folder = self.work / f"long-{extension}"
             folder.mkdir()
-            target = folder / ("é" * 125 + "a" + "." + extension)
+            target = folder / ("é" * ((254 - len(extension)) // 2) + "a" * (len(extension) % 2) + "." + extension)
             self.assertEqual(len(os.fsencode(target.name)), 255)
             ok, error = self.ffmpeg.convert(self.song, target, OPTIONS.audioconv, extension, "128k")
             self.assertTrue(ok, error)

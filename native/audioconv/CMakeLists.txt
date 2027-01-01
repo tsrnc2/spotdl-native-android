@@ -14,16 +14,22 @@ add_library(audioconv_core STATIC
     src/cli.cpp
     src/codec_client.cpp
     src/file.cpp
+    src/flac_writer.cpp
     src/m4a_writer.cpp
+    src/md5.cpp
     src/media_pipeline.cpp
     src/mp3_writer.cpp
     src/mp4_reader.cpp
+    src/ogg.cpp
+    src/opus_writer.cpp
     src/progress.cpp
+    src/resampler.cpp
     src/source.cpp
+    src/vorbis_writer.cpp
     src/wav_writer.cpp
     src/webm_reader.cpp)
 target_include_directories(audioconv_core PUBLIC src)
-target_link_libraries(audioconv_core PUBLIC ${CMAKE_DL_LIBS})  # LAME is loaded at run time
+target_link_libraries(audioconv_core PUBLIC ${CMAKE_DL_LIBS})  # the encoders are loaded at run time
 target_compile_options(audioconv_core PUBLIC -Wall -Wextra -Wpedantic -Werror)
 
 add_executable(audioconv src/main.cpp)
@@ -45,7 +51,8 @@ if(AUDIOCONV_BUILD_TESTS)
         tests/test_app.cpp
         tests/test_cli.cpp
         tests/test_media.cpp
-        tests/test_progress.cpp)
+        tests/test_progress.cpp
+        tests/test_writers.cpp)
     target_link_libraries(audioconv_tests PRIVATE audioconv_core)
     add_test(NAME unit COMMAND audioconv_tests)
 

@@ -156,7 +156,7 @@ emulate() {
 app() { # MODE
   local log=$out_dir/$1.txt line
   timeout 60 "$adb" shell am start -S -n "$pkg/.Main" -e mode "$1"
-  for _ in $(seq 300); do
+  for _ in $(seq 600); do
     timeout 20 "$adb" exec-out run-as "$pkg" cat "files/$1.txt" >"$log" 2>/dev/null || true
     grep -q '^DONE' "$log" && break
     sleep 2

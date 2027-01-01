@@ -7,10 +7,6 @@ namespace {
 
 constexpr std::uint64_t kHeader = 44;
 
-void put_le(Bytes& out, std::uint32_t value, int bytes) {
-    for (int i = 0; i < bytes; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
-}
-
 }  // namespace
 
 void WavWriter::begin(std::uint32_t sample_rate, std::uint32_t channels) {
