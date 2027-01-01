@@ -362,6 +362,7 @@ TEST(opus_headers) {
     CHECK(refused(head, 8, 0x10));  // a version that is not compatible
     CHECK(refused(head, 9, 0));
     CHECK(refused(head, 9, 3));
+    CHECK(refused(surround, 18, 3));  // ambisonics, with a matrix in place of the table
     CHECK(refused(head, 18, 1));    // claims a table that is not there
     CHECK(refused(Bytes(head.begin(), head.end() - 1), 99, 0));
     CHECK(refused(Bytes(surround.begin(), surround.end() - 1), 99, 0));

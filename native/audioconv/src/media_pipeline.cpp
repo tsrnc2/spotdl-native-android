@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstring>
 #include <memory>
+#include <new>
 
 #include "codec_client.hpp"
 #include "source.hpp"
@@ -169,8 +170,9 @@ void copy_opus(const AudioSource& source, OutputFile& out, std::uint32_t serial,
     std::int64_t at = 0;
     for (std::size_t i = 0; i < source.packets.size() && at < end; ++i) {
         const Packet& packet = source.packets[i];
-        // Opus allows 2.5 to 120 ms. Anything else would make every later position wrong.
-        if (packet.duration == 0 || packet.duration > 5760) throw ConvertError("the input file is damaged: Opus packet");
+        // Opus allows 2.5 to 120 ms; anything else would make every later position wrong. 48 frames of
+        // 1,275 bytes and their sizes are the most one stream can hold (RFC 7845, section 6).
+        if (packet.duration == 0 || packet.duration > 5760 || packet.size > 61'440 * source.channels) throw ConvertError("the input file is damaged: Opus packet");
         at += packet.duration;
         ogg.add(source.read_packet(i), std::min(at, end));
         progress.advance(rescale(std::clamp<std::int64_t>(at - source.start_skip, 0, source.length), 1'000'000, source.timescale));
@@ -237,6 +239,8 @@ PipelineResult MediaPipeline::convert(const ConvertRequest& request, ProgressSin
         out.commit();
     } catch (const ConvertError& error) {
         return {error.code(), error.what()};
+    } catch (const std::bad_alloc&) {
+        return {ExitCode::ConversionFailed, "not enough memory"};
     }
     return {};
 }

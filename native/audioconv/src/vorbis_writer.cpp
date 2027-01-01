@@ -106,6 +106,7 @@ VorbisWriter::~VorbisWriter() = default;
 void VorbisWriter::begin(std::uint32_t sample_rate, std::uint32_t channels) {
     channels_ = channels;
     const long rate = static_cast<long>(sample_rate), count = static_cast<long>(channels);
+    bool done = false;
     if (bitrate_bps_) {
         // FFmpeg's way: an average bitrate that only picks the quality. libvorbis refuses bitrates
         // that are too high or too low for the track, such as 128k for 22,050 Hz mono. There
@@ -116,12 +117,14 @@ void VorbisWriter::begin(std::uint32_t sample_rate, std::uint32_t channels) {
             api_->info_init(&api_->info);
             return api_->setup_managed(&api_->info, count, rate, -1, bitrate, -1) == 0;
         };
-        bool done = set(wanted);
+        done = set(wanted);
         for (long bitrate = wanted; !done && bitrate > kLowestBitrate;) done = set(bitrate -= bitrate / 20);
         for (long bitrate = wanted; !done && bitrate < kHighestBitrate;) done = set(bitrate += bitrate / 20);
-        if (!done) throw ConvertError("the Vorbis encoder failed: bitrate");
-        checked(api_->encode_ctl(&api_->info, kDisableRateManagement, nullptr), "bitrate");
-    } else {
+        if (done) checked(api_->encode_ctl(&api_->info, kDisableRateManagement, nullptr), "bitrate");
+    }
+    if (!done) {  // no bitrate given, or a rate such as 96 kHz, for which libvorbis knows no bitrates at all
+        api_->info_clear(&api_->info);
+        api_->info_init(&api_->info);
         checked(api_->setup_vbr(&api_->info, count, rate, static_cast<float>(quality_.value_or(3)) / 10.0f), "quality");
     }
     checked(api_->setup_init(&api_->info), "settings");

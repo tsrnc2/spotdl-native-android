@@ -417,6 +417,13 @@ TEST(opus_copy_refuses_what_it_cannot_place) {
     CHECK(contains(with_packet_start(0xFF, 0), "Opus packet"));   // no frames
     CHECK(contains(with_packet_start(0xFF, 7), "Opus packet"));   // 140 ms
     CHECK_EQ(with_packet_start(0xFF, 6), "");                     // 120 ms, the limit
+    for (const auto& [size, good] : {std::pair{2 * 61'440u, true}, std::pair{2 * 61'440u + 1, false}}) {
+        Bytes block(4 + size), extra = make_webm(50, 0, true);  // ends inside a cluster of unknown size
+        block[0] = 0x81;
+        block[4] = 0xFC;
+        element(extra, 0xA3, block);
+        CHECK_EQ(copy_to_opus(extra).result.message.empty(), good);
+    }
     CHECK(contains(copy_to_opus(make_m4a(100'000)).result.message, "the input is AAC"));
 }
 
@@ -546,6 +553,28 @@ TEST(whole_conversions_with_silent_codecs) {
     for (const auto& to : kOutputs) {
         if (to.second != Container::Opus || to.first != Codec::Copy) CHECK_EQ(convert(make_m4a(100'000), to, codecs).message, "");
         if (to.second != Container::M4a || to.first != Codec::Copy) CHECK_EQ(convert(make_webm(50, 0, false), to, codecs).message, "");
+    }
+}
+
+// The app always asks for 128k. libvorbis refuses that for some tracks; they must still come out.
+TEST(vorbis_at_bitrates_it_does_not_know) {
+    for (const std::uint32_t rate : {7350u, 8000u, 22050u, 44100u, 64000u, 96000u, 192000u}) {
+        for (const std::uint32_t channels : {1u, 2u}) {
+            for (const std::uint32_t bitrate : {1u, 128'000u, 4'000'000'000u}) {
+                TempPath temp;
+                CHECK_EQ(message_of([&] {
+                    OutputFile out(temp.path);
+                    VorbisWriter writer(out, 1, bitrate, std::nullopt);
+                    writer.begin(rate, channels);
+                    writer.write(std::vector<std::int16_t>(5000 * channels));
+                    writer.finish();
+                    out.commit();
+                }), "");
+                const OggPages pages = read_ogg(slurp(temp.path));
+                CHECK_EQ(pages.problem, "");
+                CHECK(!pages.pages.empty() && pages.pages.back().granule == 5000);
+            }
+        }
     }
 }
 

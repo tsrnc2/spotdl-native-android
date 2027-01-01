@@ -83,6 +83,8 @@ Bytes opus_head(ByteView codec_private) {
     const unsigned mapping = codec_private[18];
     // The upper half of the version byte changes when old readers can no longer read the stream.
     if (codec_private[8] >> 4 != 0 || channels == 0 || (mapping == 0 && channels > 2)) throw damaged();
+    // These have a table with one byte per channel. Others, such as 3 for ambisonics, are laid out differently.
+    if (mapping > 2 && mapping != 255) throw ConvertError("this kind of Opus surround sound", ExitCode::NotAvailable);
     const std::size_t size = mapping == 0 ? 19 : 21 + channels;
     if (codec_private.size() < size) throw damaged();
     return Bytes(codec_private.begin(), codec_private.begin() + static_cast<std::ptrdiff_t>(size));
