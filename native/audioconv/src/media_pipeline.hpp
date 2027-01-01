@@ -1,4 +1,4 @@
-// audioconv: the conversions of step 03 (mp3, m4a, wav).
+// audioconv: the conversions to spotDL's six formats.
 #pragma once
 
 #include <cstdint>

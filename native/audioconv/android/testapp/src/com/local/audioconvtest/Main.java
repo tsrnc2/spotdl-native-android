@@ -41,6 +41,11 @@ public class Main extends Activity {
             {"aac.m4a", "-codec:a", "aac", "-b:a", "128k"},
             {"copy.m4a", "-vn", "-c:a", "copy"},
             {"pcm.wav", "-codec:a", "pcm_s16le", "-b:a", "128k"},
+            {"opus.opus", "-c:a", "libopus", "-b:a", "128k"},
+            {"stream.opus", "-vn", "-c:a", "copy", "-b:a", "128k"},
+            {"vorbis.ogg", "-codec:a", "libvorbis", "-b:a", "128k"},
+            {"vorbis5.ogg", "-codec:a", "libvorbis", "-q:a", "5"},
+            {"flac.flac", "-codec:a", "flac", "-sample_fmt", "s16", "-b:a", "128k"},
     };
 
     @Override
@@ -85,7 +90,9 @@ public class Main extends Activity {
             File input = new File(samples, name);
             copyAsset("samples/" + name, input);
             for (String[] kind : KINDS) {
-                if (kind[0].startsWith("copy") && !name.endsWith(".m4a")) {
+                // spotDL's rules, as in compare.py: webm is copied to opus and never encoded.
+                boolean webm = name.endsWith(".webm");
+                if (webm ? kind[0].startsWith("copy") || kind[0].startsWith("opus") : kind[0].startsWith("stream")) {
                     continue;
                 }
                 long start = System.nanoTime();
@@ -123,7 +130,10 @@ public class Main extends Activity {
         // A file that claims far more audio than it holds.
         File damaged = new File(getFilesDir(), "damaged.m4a");
         claimLength(new File(samples, "6-aac-44100-no-edit-list.m4a"), damaged);
-        for (String[] kind : new String[][] {KINDS[0], KINDS[2], KINDS[4]}) {
+        for (String[] kind : KINDS) {
+            if (kind[0].startsWith("stream")) {
+                continue;
+            }
             File target = new File(converted, "damaged-" + kind[0]);
             result = run(server.socketPath(), damaged, target, kind);
             good &= report(out, "damaged length, " + kind[0],

@@ -1,6 +1,7 @@
 """Runs spotDL's own embed_metadata, unchanged, with a made-up song and cover. Test only."""
 
 import ast
+import base64
 import dataclasses
 import importlib.util
 import subprocess
@@ -9,8 +10,11 @@ import types
 import typing
 from pathlib import Path
 
+from mutagen.flac import FLAC, Picture
 from mutagen.id3 import ID3
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
 from mutagen.wave import WAVE
 
 COVER = subprocess.run(
@@ -63,6 +67,12 @@ def embedder(utils: Path):
         if path.suffix == ".m4a":
             tags = MP4(path).tags
             title, artists, covers = tags["\xa9nam"][0], tags["\xa9ART"], [bytes(cover) for cover in tags["covr"]]
+        elif path.suffix in (".flac", ".ogg", ".opus"):
+            file = {".flac": FLAC, ".ogg": OggVorbis, ".opus": OggOpus}[path.suffix](path)
+            title, artists = file.tags["title"][0], file.tags["artist"]
+            pictures = file.pictures if path.suffix == ".flac" else [
+                Picture(base64.b64decode(text)) for text in file.tags["metadata_block_picture"]]
+            covers = [picture.data for picture in pictures]
         else:
             tags = WAVE(path).tags if path.suffix == ".wav" else ID3(path)
             title, artists = tags["TIT2"].text[0], tags["TPE1"].text

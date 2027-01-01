@@ -93,6 +93,7 @@ inline void put_u8(Bytes& out, std::uint64_t v) { put_uint(out, v, 1); }
 inline void put_u16(Bytes& out, std::uint64_t v) { put_uint(out, v, 2); }
 inline void put_u32(Bytes& out, std::uint64_t v) { put_uint(out, v, 4); }
 inline void put_u64(Bytes& out, std::uint64_t v) { put_uint(out, v, 8); }
+void put_le(Bytes& out, std::uint64_t value, std::size_t bytes);  // little-endian
 void put_bytes(Bytes& out, ByteView data);
 void put_text(Bytes& out, std::string_view text);
 

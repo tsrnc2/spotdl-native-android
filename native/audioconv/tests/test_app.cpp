@@ -155,17 +155,16 @@ TEST(pipeline_failure_is_reported_with_its_code) {
     CHECK(contains(o.err, "audioconv: error: decoder stopped at 00:00:01.00"));
 }
 
-TEST(formats_of_later_steps_are_refused_with_exit_3) {
+// FFmpeg's AAC takes a quality, its Opus encoder fails on one. Neither is guessed here.
+TEST(quality_without_a_meaning_is_refused_with_exit_3) {
     TempFile input(".webm");
     MediaPipeline pipeline("");
-    const std::vector<std::pair<std::string, std::string>> later = {
-        {"flac", ".flac"}, {"libvorbis", ".ogg"}, {"libopus", ".opus"}, {"copy", ".opus"}};
-    for (const auto& [codec, extension] : later) {
-        const Outcome o = run_with(pipeline, {"-y", "-i", input.path, "-progress", "-", "-c:a", codec,
+    for (const auto& [codec, extension] : {std::pair{"libopus", ".opus"}, std::pair{"aac", ".m4a"}}) {
+        const Outcome o = run_with(pipeline, {"-y", "-i", input.path, "-progress", "-", "-c:a", codec, "-q:a", "5",
                                               input.path + ".o" + extension});
         CHECK_EQ(o.code, 3);
         CHECK_EQ(o.out, "");  // no Duration, no progress: nothing ran
-        CHECK(contains(o.err, "cannot write this format yet"));
+        CHECK(contains(o.err, "needs a bitrate, not '-q:a'"));
     }
 }
 
