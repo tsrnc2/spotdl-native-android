@@ -145,13 +145,14 @@ jobs:
       - run: cp app/src/main/jniLibs-pruned/arm64-v8a/libmp3lame.so out/arm64-v8a/
       - run: >
           native/audioconv/android/testapp/build.sh arm64-v8a out/arm64-v8a "$RUNNER_TEMP/samples"
-          out/converter-test.apk "$RUNNER_TEMP/phone"
-      - run: ls -l out/converter-test.apk && sha256sum out/converter-test.apk
-      - uses: actions/upload-artifact@v4
+          out/spotdl-converter-test.apk "$RUNNER_TEMP/phone"
+      - run: ls -l out/spotdl-converter-test.apk && sha256sum out/spotdl-converter-test.apk
+      # Not zipped, so a phone's browser downloads an app file it can open.
+      - uses: actions/upload-artifact@v7
         with:
-          name: phone-app
-          path: out/converter-test.apk
-          retention-days: 1
+          path: out/spotdl-converter-test.apk
+          archive: false
+          retention-days: 14
           if-no-files-found: error
 
   phone-app-emulator:
@@ -166,13 +167,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: phone-app
+          name: spotdl-converter-test.apk
           path: out
+      - run: ls -l out && sha256sum out/spotdl-converter-test.apk
       - run: >
           native/audioconv/ci/android-check.sh phone "system-images;${{ matrix.image }};x86_64"
-          out/converter-test.apk out/phone
+          out/spotdl-converter-test.apk out/phone
       - if: always()
         uses: actions/upload-artifact@v4
         with:

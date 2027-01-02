@@ -218,6 +218,8 @@ phone() {
     grep -qE 'checks (passed|failed)' <<<"$screen" && break
     sleep 3
   done
+  echo "on the screen ($(timeout 20 "$adb" shell wm size | tr -d '\r')):"
+  tr '>' '\n' <"$out_dir/screen.xml" | sed -nE 's/.* text="([^"&]{1,40})[^"]*".* bounds="([^"]*)".*/\2 \1/p'
   timeout 30 "$adb" exec-out screencap -p >"$out_dir/screen.png"
   timeout 60 "$adb" logcat -d >"$out_dir/logcat.txt"
   tee "$out_dir/screen.txt" <<<"$screen"

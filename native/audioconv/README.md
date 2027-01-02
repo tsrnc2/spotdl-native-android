@@ -159,6 +159,11 @@ CI (`.github/workflows/audioconv.yml`) repeats this on emulators with the real s
 `libaudioconv.so` the way spotDL starts FFmpeg, the files are compared with FFmpeg's in the same way, tagged, and
 played to the end by the system's `MediaPlayer`.
 
+`phone-app` in the same workflow builds the app for a real phone ("Converter test", arm64 only, with the app's own
+LAME). It converts the samples on the phone, compares length, sound, start and end with FFmpeg's files, plays the
+results and shows one verdict. It is a separate app, needs no permission or network, and never touches spotDL's. CI
+runs that same file on emulators that translate arm64 before anyone installs it.
+
 Results of the last run, 32 files per version (seven inputs to mp3 at 128k, mp3 variable, m4a, m4a copy and wav):
 
 | Android | API | Program and LAME | Files that match FFmpeg's | Tags and cover | Played to the end |
@@ -175,7 +180,8 @@ audioconv cuts and FFmpeg keeps.
 
 ## Not covered yet
 
-- A real phone. The arm64 program and the app's own LAME ran only through an emulator's translation.
+- A real phone. The arm64 program and the app's own LAME ran only through an emulator's translation. The test app above
+  is there to close this.
 - The app itself: nothing starts `AudioCodecServer` or sets `AUDIOCONV_CODEC_SOCKET` in it yet, and the parent process
   in the tests is a Java activity, not Python in the foreground service (step 05).
 - Speed on a phone. Emulator times vary too much to say: a 240 s track took 4 to 8 s on Android 16 and 17 and up to
