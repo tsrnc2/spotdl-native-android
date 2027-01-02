@@ -1,7 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.local.audioconvtest"
-    android:versionCode="1" android:versionName="1">
+    android:versionCode="1" android:versionName="0.2.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
-    <application android:label="audioconvtest" android:debuggable="true" android:extractNativeLibs="true">
+    <application android:label="Converter test" android:allowBackup="false" android:extractNativeLibs="true"
+        android:icon="@android:drawable/ic_media_play"
+        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <activity android:name=".Main" android:exported="true" />
+        <activity android:name=".PhoneTest" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|locale|layoutDirection|fontScale|density|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

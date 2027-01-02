@@ -5,6 +5,8 @@
 #   android-check.sh convert IMAGE APK SAMPLES OUT_DIR
 #       boot an emulator, convert the samples in the test app, compare the files with FFmpeg's,
 #       tag them with spotDL's code and play the tagged files
+#   android-check.sh phone IMAGE APK OUT_DIR
+#       boot an emulator, run the phone test in its own screen and read the result off it
 set -euo pipefail
 
 die() { echo "FAIL: $*" >&2; exit 1; }
@@ -201,9 +203,35 @@ convert() {
   [ "$failed" = 0 ] || die "a check failed"
 }
 
+phone() {
+  local image=$1 apk=$2 out_dir=$3 pkg=com.local.audioconvtest screen=
+  adb=$ANDROID_HOME/platform-tools/adb
+  mkdir -p "$out_dir"
+  boot "$image"
+  echo "booted: Android $(prop ro.build.version.release), API $(prop ro.build.version.sdk), $(prop ro.product.cpu.abilist)"
+  for _ in 1 2 3 4 5; do timeout 120 "$adb" install -r "$apk" && break; sleep 5; done
+  # Started the way a person does, by its launcher icon.
+  timeout 60 "$adb" shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+  for _ in $(seq 150); do
+    timeout 30 "$adb" exec-out uiautomator dump /dev/tty >"$out_dir/screen.xml" 2>/dev/null || true
+    screen=$(tr '>' '\n' <"$out_dir/screen.xml" | sed -n 's/.* text="\([^"]*\)".*/\1/p' | sed 's/&#10;/\n/g')
+    grep -qE 'checks (passed|failed)' <<<"$screen" && break
+    sleep 3
+  done
+  timeout 30 "$adb" exec-out screencap -p >"$out_dir/screen.png"
+  timeout 60 "$adb" logcat -d >"$out_dir/logcat.txt"
+  tee "$out_dir/screen.txt" <<<"$screen"
+  { echo "## Phone test on $image"; echo '```'; echo "$screen"; echo '```'; } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+  if ! grep -qE '^All [0-9]+ checks passed' <<<"$screen"; then
+    grep -E 'AndroidRuntime|AudioCodecServer|DEBUG  ' "$out_dir/logcat.txt" | tail -40 || true
+    die "the phone test did not pass"
+  fi
+}
+
 case ${1-} in
   build) build "$2" "$3" ;;
   emulate) emulate "$2" "$3" ;;
   convert) convert "$2" "$3" "$4" "$5" ;;
-  *) die "usage: $0 build ABI OUT_DIR | emulate IMAGE BIN_DIR | convert IMAGE APK SAMPLES OUT_DIR" ;;
+  phone) phone "$2" "$3" "$4" ;;
+  *) die "usage: $0 build ABI OUT_DIR | emulate IMAGE BIN_DIR | convert IMAGE APK SAMPLES OUT_DIR | phone IMAGE APK OUT_DIR" ;;
 esac

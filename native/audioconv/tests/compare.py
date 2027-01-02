@@ -86,13 +86,17 @@ def index_before_audio(path: Path) -> bool:
     return at == len(data) and order.index(b"moov") < order.index(b"mdat")
 
 
+def ffmpeg_convert(sample: Path, kind: str, target: Path) -> None:
+    run("ffmpeg", "-nostdin", "-y", "-v", "error", *decoder(sample), "-i", sample, "-movflags", "+faststart",
+        *KINDS[kind][1], target)
+
+
 def check(sample: Path, kind: str, converted: Path, scratch: Path) -> tuple:
-    extension, arguments = KINDS[kind]
+    extension = KINDS[kind][0]
     ours, theirs = converted / f"{sample.name}__{kind}.{extension}", scratch / f"{sample.name}__{kind}.{extension}"
     if not ours.exists():
         return f"| {sample.name} | {kind} | - | - | - | - | - | FAIL: no file |", False
-    run("ffmpeg", "-nostdin", "-y", "-v", "error", *decoder(sample), "-i", sample, "-movflags", "+faststart", *arguments,
-        theirs)
+    ffmpeg_convert(sample, kind, theirs)
     a, b = probe(ours), probe(theirs)
     source = pcm(sample, b["rate"], b["channels"], decoder(sample))
     our_late, our_match = offset_and_match(source, pcm(ours, b["rate"], b["channels"]))

@@ -126,3 +126,56 @@ jobs:
         with:
           name: device-${{ matrix.abi }}-${{ strategy.job-index }}
           path: out/device
+
+  # The app for a real phone: built once, and that very file is run on emulators that translate arm64.
+  phone-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null
+      - run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy==2.3.5
+      - run: native/audioconv/tests/samples.sh "$RUNNER_TEMP/samples"
+      - run: >
+          "$RUNNER_TEMP/venv/bin/python3" -I native/audioconv/android/testapp/phone-assets.py
+          "$RUNNER_TEMP/samples" "$RUNNER_TEMP/phone"
+      - run: native/audioconv/ci/android-check.sh build arm64-v8a out/arm64-v8a
+      - run: cp app/src/main/jniLibs-pruned/arm64-v8a/libmp3lame.so out/arm64-v8a/
+      - run: >
+          native/audioconv/android/testapp/build.sh arm64-v8a out/arm64-v8a "$RUNNER_TEMP/samples"
+          out/converter-test.apk "$RUNNER_TEMP/phone"
+      - run: ls -l out/converter-test.apk && sha256sum out/converter-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-app
+          path: out/converter-test.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  phone-app-emulator:
+    needs: phone-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["android-34;google_apis", "android-36;google_apis"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-app
+          path: out
+      - run: >
+          native/audioconv/ci/android-check.sh phone "system-images;${{ matrix.image }};x86_64"
+          out/converter-test.apk out/phone
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-screen-${{ strategy.job-index }}
+          path: out/phone
+          retention-days: 1
