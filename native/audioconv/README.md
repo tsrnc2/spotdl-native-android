@@ -1,13 +1,14 @@
 # audioconv
 
 A C++20 program that answers the FFmpeg command line spotDL uses, so the app can later run it in place of
-the bundled `libffmpeg.so` without changing spotDL. Clank board task `SPOTDL-20261212-AUDIOCONV-02-CLI-CONTRACT`.
+the bundled `libffmpeg.so` without changing spotDL. Clank board tasks `SPOTDL-20261212-AUDIOCONV-02-CLI-CONTRACT`
+(command line) and `SPOTDL-20261212-AUDIOCONV-03-MP3-M4A-WAV` (conversions).
 
-**State: command-line contract only.** There is no codec backend yet (steps 03 and 04). The shipped program
-accepts spotDL's arguments and then refuses the conversion with exit code 3; it never reports a conversion
-it did not do. It is not packaged into the app, and the FFmpeg bundle is untouched (the switch is step 05).
+**State: mp3, m4a and wav work; opus, ogg and flac are refused with exit code 3** (step 04). It is not packaged
+into the app, and the FFmpeg bundle is untouched (the switch is step 05).
 
-No third-party code: the C++ standard library and POSIX `stat` only. Python appears in one test.
+No third-party code in this folder: the C++ standard library, POSIX and Android's public API. MP3 encoding uses
+the app's own `libmp3lame.so` (LAME, LGPL), loaded at run time. Python and the FFmpeg program appear in tests only.
 
 ## The contract
 
@@ -17,13 +18,13 @@ Source: `convert()`, `get_ffmpeg_version()` and `is_ffmpeg_installed()` in
 ### `-version`
 
 ```
-ffmpeg version 0.1.0-audioconv Copyright (c) 2026-2026 the spotdl-native-android authors
-audioconv 0.1.0: audio converter that answers the FFmpeg command line of spotdl/utils/ffmpeg.py at fa5471f. This program is not FFmpeg.
-codecs: none (command-line contract build)
+ffmpeg version 0.2.0-audioconv Copyright (c) 2026-2026 the spotdl-native-android authors
+audioconv 0.2.0: audio converter that answers the FFmpeg command line of spotdl/utils/ffmpeg.py at fa5471f. This program is not FFmpeg.
+codecs: mp3 (LAME), m4a (copy, or Android's AAC encoder), wav
 ```
 
 The first line carries the two patterns spotDL searches for (`ffmpeg version \w?(\d+\.)?(\d+)` and
-`Copyright \(c\) \d\d\d\d\-\d\d\d\d`). spotDL reads version `0.1` and build year `2026`; it only reports
+`Copyright \(c\) \d\d\d\d\-\d\d\d\d`). spotDL reads version `0.2` and build year `2026`; it only reports
 them in error records. The number is audioconv's own version.
 
 ### Conversion
@@ -76,52 +77,69 @@ print as `99:59:59.99`. Warnings and errors go to standard error as `audioconv: 
 | 0 | Converted. |
 | 1 | The conversion started and failed. |
 | 2 | The command line was not accepted. The accepted form is printed. |
-| 3 | Accepted, but this build cannot do it (today: every conversion). |
+| 3 | Accepted, but this build cannot do it: an output format of step 04, an input that is not AAC in MP4 or Opus in WebM, more than two channels, `-q:a` for m4a, or no way to reach the app's codecs. |
 | 4 | Input file not found, or output exists and `-y` was not given. |
 
 spotDL treats every non-zero code as a failed conversion and keeps the program's output as the error text.
 
-## How it fits with Java decoding (proposed, not built or tested)
+## How a conversion runs
 
-Step 01 found that a plain spawned native program gets no audio from Android's decoder on Android 7 and 17
-(emulators), while decoding with `MediaCodec` in Java worked on every version tried. So audioconv does not
-decode. Proposed split, to be proven in step 03:
+```
+spotDL --starts--> audioconv                                   app process
+                   reads the m4a or webm file
+                   compressed packets  --- private socket ---> MediaCodec decoder (Java)
+                   trims, encodes, writes  <--- samples -----
+```
 
-- **Process ownership.** spotDL still starts audioconv with `subprocess`, unchanged. audioconv owns the
-  command line, the `Duration` and `out_time` lines, the exit code, encoding and the output file. The app
-  process (the Java foreground service) owns decoding: a decode server using `MediaExtractor` and
-  `MediaCodec` (public API only) on a Unix-domain socket in the app's private files directory.
-- **Finding the server.** `spotdl_runner.py` (the app's own glue, not the vendored spotDL) sets
-  `AUDIOCONV_DECODE_SOCKET` next to `LD_LIBRARY_PATH`. If it is unset or unreachable, audioconv exits
-  non-zero with a readable error. No silent fallback.
-- **How PCM crosses.** A versioned, framed protocol: audioconv sends `OPEN(input)`; the server answers
-  `FORMAT(sample_rate, channels, duration_us)`, then length-prefixed interleaved 16-bit PCM chunks, then
-  `END` or `ERROR(message)`. A blocking socket gives back-pressure. The server checks the peer's uid. When
-  spotDL kills audioconv, the socket closes and the server stops the decoder. The trims step 01 found
-  (1,024 AAC start samples on Android 7 and 8, 648 Opus end samples) belong to the server.
-- **How progress crosses.** It does not need to: audioconv prints `Duration` from `FORMAT` and derives
-  `out_time` from the PCM frames it has written.
-- **Copies** (`-vn -c:a copy`) need no decoder; how to remux is left to steps 03 and 04.
+- **Why the app decodes.** Step 01 found that MediaCodec hangs in a native program on Android 7 and 17 and works in
+  Java on every version tried. `android/server/.../AudioCodecServer.java` therefore runs MediaCodec in the app's
+  process and lends it to audioconv over a Unix socket in the app's private files. One connection is one decoder or
+  AAC encoder. It never opens files and refuses other users. When spotDL kills audioconv, the socket closes and the
+  codec is released. The messages are listed in `src/codec_client.hpp`.
+- **Why audioconv reads and writes the files itself.** The board task proposed `AMediaExtractor` and `AMediaMuxer`.
+  Their results differ by version: Android 7 and 8 leave in the 1,024 AAC start samples, no version cuts the end of
+  Opus tracks, and Android 7 reports 2.0 s for a fragmented 10.7 s file. With our own small readers and m4a writer the
+  start and end are right on every version, the copy needs no codec at all, and everything except MediaCodec
+  can be tested on a computer.
+- **Finding the server.** audioconv reads the socket's path from `AUDIOCONV_CODEC_SOCKET`. If it is unset or
+  nobody answers, a conversion that needs a codec fails with a readable error. There is no silent fallback.
+- **Android's own codecs.** The server prefers Android's software codecs (`c2.android.*`, `OMX.google.*`), which
+  behave alike on every phone. Its AAC encoder puts 2,048 samples before the track without saying so; the server
+  states that number and the emulator tests check it to the sample.
 
-Rejected: starting binder threads inside the executable (works, but only through functions outside the
-public NDK); converting in-process through JNI (spotDL would have to change).
+| Output | How |
+|---|---|
+| mp3 | Decoded samples into LAME at `-b:a` (128k if none) or `-q:a`. LAME's info frame tells players the exact length. |
+| m4a, copy | AAC packets are copied unchanged into a new m4a. No codec is used. |
+| m4a, encoded | Decoded samples into Android's AAC encoder at `-b:a` (128k if none). |
+| wav | Decoded samples, 16-bit. |
 
-In the code, the seam is `Pipeline` in `src/pipeline.hpp`. Steps 03 and 04 implement it; nothing on the
-command-line side should need to change.
+The app always passes 128k, and spotDL then re-encodes m4a downloads instead of copying them (it copies only when the
+bitrate is off). audioconv follows spotDL's arguments, as FFmpeg does.
+
+The output is written as `OUTPUT.part` and renamed when it is complete, so a failed or killed conversion never leaves
+a half file under the real name. A killed one leaves the `.part` file.
+
+A decoder that stops early, or a download that is cut short, is an error and not a shorter track.
 
 ## Build and test
 
-Host (any Linux with CMake 3.22+, a C++20 compiler, Python 3 for one test):
+Host (any Linux with CMake 3.22+, a C++20 compiler and Python 3; the third test also needs `ffmpeg`, LAME, numpy and
+mutagen):
 
 ```
-cmake -S native/audioconv -B build/audioconv -DCMAKE_BUILD_TYPE=Release
+cmake -S native/audioconv -B build/audioconv -DCMAKE_BUILD_TYPE=Release -DAUDIOCONV_CONVERT_TEST=ON
 cmake --build build/audioconv -j
 ctest --test-dir build/audioconv --output-on-failure
 ```
 
-- `unit` runs `audioconv_tests`: the parser over spotDL's argument sets, the output lines, the exit codes.
+- `unit` runs `audioconv_tests`: the parser over spotDL's argument sets, the output lines, the exit codes, the
+  readers, writers and trims, and 9,000 damaged files.
 - `spotdl_contract` runs spotDL's own `is_ffmpeg_installed`, `get_ffmpeg_version` and `convert` (loaded
   unchanged from the app's vendored copy) against `audioconv` and against `audioconv_fake`.
+- `convert` converts seven synthetic downloads through spotDL's `convert()` and compares each file with FFmpeg's for
+  the same arguments: length, position to the sample, likeness to the input, identical packets for copies, and tags and
+  cover put on by spotDL's own `embed_metadata`. `tests/codec_server.py` stands in for the app's server.
 - `audioconv_fake` is **test only**: the same command-line front end with a pipeline that converts nothing
   and only reports progress. It exists so spotDL's progress loop can be run. It is never packaged.
 
@@ -137,9 +155,37 @@ cmake --build build/audioconv-arm64 -j
 This produces `libaudioconv.so`, an executable named like a library so the installer will extract it
 beside `libffmpeg.so` once it is packaged.
 
+CI (`.github/workflows/audioconv.yml`) repeats this on emulators with the real server: `android/testapp` starts
+`libaudioconv.so` the way spotDL starts FFmpeg, the files are compared with FFmpeg's in the same way, tagged, and
+played to the end by the system's `MediaPlayer`.
+
+`phone-app` in the same workflow builds the app for a real phone ("Converter test", arm64 only, with the app's own
+LAME). It converts the samples on the phone, compares length, sound, start and end with FFmpeg's files, plays the
+results and shows one verdict. It is a separate app, needs no permission or network, and never touches spotDL's. CI
+runs that same file on emulators that translate arm64 before anyone installs it.
+
+Results of the last run, 32 files per version (seven inputs to mp3 at 128k, mp3 variable, m4a, m4a copy and wav):
+
+| Android | API | Program and LAME | Files that match FFmpeg's | Tags and cover | Played to the end |
+|---|---|---|---|---|---|
+| 7.0 | 24 | x86_64 | 32 | 32 | 32 |
+| 8.0 | 26 | x86_64 | 32 | 32 | 32 |
+| 10 | 29 | x86_64 | 32 | 32 | 32 |
+| 14 | 34 | arm64, the app's own LAME, translated by the emulator | 32 | 32 | 32 |
+| 16 | 36 | x86_64 | 32 | 32 | 32 |
+| 17 | 37.2 | x86_64 | 32 | 32 | 32 |
+
+The largest difference in length was 27 ms (limit: 50 ms). Most of it is the padding at the end of an AAC file, which
+audioconv cuts and FFmpeg keeps.
+
 ## Not covered yet
 
-- Any real conversion, and with it the acceptance point "the progress bar moves in the app".
-- The decode server, its protocol and the socket, on any device.
-- Packaging into the APK and the switch away from `libffmpeg.so`.
+- A real phone. The arm64 program and the app's own LAME ran only through an emulator's translation. The test app above
+  is there to close this.
+- The app itself: nothing starts `AudioCodecServer` or sets `AUDIOCONV_CODEC_SOCKET` in it yet, and the parent process
+  in the tests is a Java activity, not Python in the foreground service (step 05).
+- Speed on a phone. Emulator times vary too much to say: a 240 s track took 4 to 8 s on Android 16 and 17 and up to
+  two minutes on the single-core Android 7, 8 and 10 emulators.
+- Real downloads, HE-AAC, more than two channels, and AAC with `-q:a`.
+- opus, ogg and flac output (step 04).
 - Callers other than spotDL's `convert()`. yt-dlp is not given this program's path today.

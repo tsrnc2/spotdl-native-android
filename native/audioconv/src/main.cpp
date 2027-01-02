@@ -1,7 +1,12 @@
-// audioconv: the shipped program. It has no codec backend yet (steps 03/04).
+// audioconv: the shipped program.
+#include <cstdlib>
+
 #include "app.hpp"
+#include "codec_client.hpp"
+#include "media_pipeline.hpp"
 
 int main(int argc, char** argv) {
-    audioconv::UnavailablePipeline pipeline;
+    const char* socket = std::getenv(audioconv::kSocketVariable);
+    audioconv::MediaPipeline pipeline(socket ? socket : "");
     return audioconv::run_main(argc, argv, pipeline);
 }

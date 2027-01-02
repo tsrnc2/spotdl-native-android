@@ -31,15 +31,19 @@ jobs:
         with:
           persist-credentials: false
       - run: ${{ matrix.cxx }} --version
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg libmp3lame0 >/dev/null && ffmpeg -version | head -1
+      - run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy==2.3.5 mutagen==1.48.1
       - run: >
           cmake -S native/audioconv -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           -DCMAKE_BUILD_TYPE=${{ matrix.type }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          -DAUDIOCONV_CONVERT_TEST=ON "-DPython3_EXECUTABLE=$RUNNER_TEMP/venv/bin/python3"
       - run: cmake --build build -j --verbose
       - run: ctest --test-dir build --verbose --output-on-failure | tee ctest.log
       # CMake leaves spotdl_contract out when it finds no Python; that must not pass unseen.
       - run: |
           grep -E 'Test +#1: unit \.+ +Passed ' ctest.log
           grep -E 'Test +#2: spotdl_contract \.+ +Passed ' ctest.log
+          grep -E 'Test +#3: convert \.+ +Passed ' ctest.log
 
   android-build:
     runs-on: ubuntu-latest
@@ -80,3 +84,100 @@ jobs:
         env:
           SUMS: ${{ needs.android-build.outputs.x86_64_sums }}
       - run: native/audioconv/ci/android-check.sh emulate "system-images;${{ matrix.image }};x86_64" out/x86_64
+
+  # The conversions themselves, with the real codec server, on the versions step 01 tried.
+  # The arm64 row runs the phone's own machine code and the app's own LAME through the
+  # emulator's translation; the other rows use an x86_64 LAME built from source.
+  android-convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "android-24;default", abi: x86_64 }
+          - { image: "android-26;default", abi: x86_64 }
+          - { image: "android-29;default", abi: x86_64 }
+          - { image: "android-36;default", abi: x86_64 }
+          - { image: "android-37.2;default", abi: x86_64 }
+          - { image: "android-34;google_apis", abi: arm64-v8a }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null && ffmpeg -version | head -1
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy==2.3.5 mutagen==1.48.1
+          echo "$RUNNER_TEMP/venv/bin" >>"$GITHUB_PATH"
+      - run: native/audioconv/tests/samples.sh "$RUNNER_TEMP/samples"
+      - run: native/audioconv/ci/android-check.sh build ${{ matrix.abi }} out/${{ matrix.abi }}
+      - if: matrix.abi == 'x86_64'
+        run: native/audioconv/ci/build-lame.sh out/x86_64
+      - if: matrix.abi == 'arm64-v8a'
+        run: cp app/src/main/jniLibs-pruned/arm64-v8a/libmp3lame.so out/arm64-v8a/
+      - run: native/audioconv/android/testapp/build.sh ${{ matrix.abi }} out/${{ matrix.abi }} "$RUNNER_TEMP/samples" out/test.apk
+      - run: >
+          native/audioconv/ci/android-check.sh convert "system-images;${{ matrix.image }};x86_64"
+          out/test.apk "$RUNNER_TEMP/samples" out/device
+      - if: always()
+        run: rm -rf out/device/converted/7-* out/device/tagged  # large
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-${{ matrix.abi }}-${{ strategy.job-index }}
+          path: out/device
+
+  # The app for a real phone: built once, and that very file is run on emulators that translate arm64.
+  phone-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null
+      - run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy==2.3.5
+      - run: native/audioconv/tests/samples.sh "$RUNNER_TEMP/samples"
+      - run: >
+          "$RUNNER_TEMP/venv/bin/python3" -I native/audioconv/android/testapp/phone-assets.py
+          "$RUNNER_TEMP/samples" "$RUNNER_TEMP/phone"
+      - run: native/audioconv/ci/android-check.sh build arm64-v8a out/arm64-v8a
+      - run: cp app/src/main/jniLibs-pruned/arm64-v8a/libmp3lame.so out/arm64-v8a/
+      - run: >
+          native/audioconv/android/testapp/build.sh arm64-v8a out/arm64-v8a "$RUNNER_TEMP/samples"
+          out/spotdl-converter-test.apk "$RUNNER_TEMP/phone"
+      - run: ls -l out/spotdl-converter-test.apk && sha256sum out/spotdl-converter-test.apk
+      # Not zipped, so a phone's browser downloads an app file it can open.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/spotdl-converter-test.apk
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+  phone-app-emulator:
+    needs: phone-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["android-34;google_apis", "android-36;google_apis"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: spotdl-converter-test.apk
+          path: out
+      - run: ls -l out && sha256sum out/spotdl-converter-test.apk
+      - run: >
+          native/audioconv/ci/android-check.sh phone "system-images;${{ matrix.image }};x86_64"
+          out/spotdl-converter-test.apk out/phone
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-screen-${{ strategy.job-index }}
+          path: out/phone
+          retention-days: 1
